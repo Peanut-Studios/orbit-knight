@@ -1,17 +1,18 @@
-# Game design
+# Game design: Orbit Knight
 
-Fill this in before writing code. Keep it under one page. Mark guesses made without the person's input with **(guess)**.
-
-- **Title:**
-- **One-line pitch:**
-- **Core mechanic (the one verb):**
-- **Loop:** what one 1 to 3 minute run looks like
-- **Win / lose / score:**
-- **Controls:** mouse or tap first; keys as shortcuts
-- **Screen:** top bar (what it shows), the pixel play area (320x180 canvas), the panels around it, modals
-- **Art:** sprite list (from `art_sources/atlas` or a credited pack) and the canvas backdrop
-- **Juice:** hit flashes, particles, shake, floating numbers, sounds (if any)
-- **Out of scope:**
-- **Playtest bot:** how the bot plays, and what it checks
-
-(The sample "Slime Smack": smack the lane a slime pops out of before it escapes. 3 hearts; a wrong lane or an escape costs one. It speeds up. Score = slimes smacked.)
+- **Title:** Orbit Knight
+- **One-line pitch:** Blades of light circle you. Hold to swing them wide, let go to pull them tight. Survive the neon swarm and break the Prism.
+- **Core mechanic (the one verb):** hold / release. Holding swings the orbit wide: more reach, more damage per hit, slower spin. Releasing pulls it tight: fast spin, heavy knockback, a shield that eats enemy shots.
+- **Loop:** a run is about 2.5 to 3 minutes. Enemies stream in from the edges and get tougher every 30 s. Kills drop shards; collect them to level up and pick 1 of 3 upgrades. At 2:30 the Prism (boss) arrives. Break it to win.
+- **Win / lose / score:** win by breaking the Prism. Lose when your 5 hearts are gone. Score = kills; best score and best time are saved.
+- **Controls:** the knight follows the mouse. Hold the mouse button (or Space) to swing wide. WASD / arrows move too. Upgrade cards are clicked (or keys 1-3).
+- **Screen:** top bar (hearts, timer, kills, level + shard bar, best, sound). The play area (16:9 canvas, arena 480x270 units, drawn crisp at the device's resolution). Side panel: orbit gauge, your build (upgrade icons with tooltips), how to play. Modals: title, level-up picks, win / game over with stats.
+- **Art (style: neon synthwave vector):** everything is glowing vector lines drawn in code: a pulsing grid floor that ripples from explosions, a magenta/cyan palette, bloom, blade motion trails, additive sparks, chromatic split on hits. Title and cover add a synthwave sun over a perspective grid horizon. No pixel art, no image assets. Every shape faces where it is going or its target (the knight faces its movement, enemies face the knight).
+- **Enemies (11 + boss):** Drone (slow chaser), Dart (fast weaver), Mote (tiny, comes in packs), Splitter (breaks into 3 Splitlings), Brute (tough hexagon), Warden (front shield deflects blades, hit it from the side), Ram (telegraphs, then charges), Bomber (lights a fuse, explodes), Spitter (keeps distance, fires orbs), Sniper (telegraphed laser). Elites glow, are tougher and drop a chest (a free pick).
+- **Waves:** a trickle spawner plus authored formations (rings closing in, lines sweeping across, pack ambushes) and short breathers, escalating to the boss.
+- **Boss, the Prism:** three phases by hp (66%, 33%), each a cycle of attacks: ring bursts, spike fans, rotating laser spokes with telegraphs, summons, shield windows. Enrages in the last phase.
+- **Upgrades (19 + 6 evolutions):** common / rare / epic, offered by rarity weight. Stat picks (blades, damage, reach, spin, speed, magnet, hearts, guard, tight damage, shard value) and build-defining ones: Ember Trail, Arc Lash (chain lightning), Mirror Guard (tight orbit reflects shots), Apex Strike (crits at full swing), Bloodline (streaks heal), Static Hull, Boomerang and Pulse Nova (fire on release from full swing), Aegis (shield). Maxing two parts evolves them: Supernova, Tempest Halo, Prismatic Mirror, Twin Moons, Phoenix Core, Sunwheel.
+- **Juice:** hit flashes, sparks, screen shake, floating damage numbers, grid ripples, chromatic flash when hurt, synth sound effects made with WebAudio, hit-stop on big hits. Pause menu with music/sfx volume and a screen-shake toggle.
+- **Music:** a procedural synthwave track (WebAudio) that adds layers each wave, turns darker for the boss, muffles during picks and pauses.
+- **Out of scope:** touch-only controls beyond follow + hold, meta progression, more than one stage.
+- **Playtest bot:** steers away from threats and toward shards, swings wide when enemies are in reach and pulls tight when shots or enemies get close, picks upgrades from a priority list. Checks: rules (orbit, damage, knockback, blocking, leveling, boss), whole runs end, the bot reaches the boss and wins some runs, the idle player loses fast.

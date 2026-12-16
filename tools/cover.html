@@ -1,23 +1,95 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><link rel="stylesheet" href="../game/css/style.css">
-<!-- itch.io cover, 630x500. Rendered by tools/cover.mjs. SAMPLE: stage your own game's scene. -->
+<!-- itch.io cover, 630x500. Rendered by tools/cover.mjs. Key art: the game's own scene code
+     (synthwave horizon, the knight, its blade orbit and a few enemies), plus the title in Orbitron. -->
 <style>
-  html, body { margin: 0; width: 630px; height: 500px; overflow: hidden; background: #0b0910; }
-  #scene { position: absolute; left: -165px; top: -40px; width: 960px; height: 540px; image-rendering: pixelated; }
-  .shade { position: absolute; inset: 0; background: linear-gradient(rgba(11,9,16,.85) 0, rgba(11,9,16,0) 32%, rgba(11,9,16,0) 72%, rgba(11,9,16,.9) 100%); }
-  .title { position: absolute; top: 30px; left: 0; right: 0; text-align: center; font-family: 'Press Start 2P'; font-size: 44px; line-height: 1.25; color: #ffd23a; text-shadow: 5px 5px 0 #4a2f00; }
-  .tag { position: absolute; bottom: 22px; left: 0; right: 0; text-align: center; font-family: 'Press Start 2P'; font-size: 13px; color: #ece4f4; text-shadow: 2px 2px 0 #000; }
-  .floaters { display: none; }
+  html, body { margin: 0 !important; padding: 0 !important; width: 630px; height: 500px; overflow: hidden; background: #07030f !important; display: block !important; }
+  body::before, body::after { display: none !important; }
+  #scene { position: absolute; left: 0; top: 0; width: 630px; height: 500px; }
+  .title { position: absolute; top: 18px; left: 0; right: 0; text-align: center; font-family: 'Orbitron', sans-serif; font-weight: 900; font-size: 66px; line-height: 0.98; letter-spacing: 4px; }
+  .title span { display: block; background: linear-gradient(180deg, #ffffff 0%, #9ff8ff 30%, #38f6ff 48%, #ff4bf0 52%, #ff3ea5 78%, #ffb3e6 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 2px rgba(255,255,255,.7)) drop-shadow(0 0 10px rgba(255,75,240,.85)) drop-shadow(0 0 26px rgba(56,246,255,.55)); }
+  .title span + span { margin-top: 4px; }
+  .rule { position: absolute; top: 160px; left: 150px; right: 150px; height: 2px; background: linear-gradient(90deg, transparent, #38f6ff, #ff4bf0, transparent); box-shadow: 0 0 10px #ff4bf0; }
+  .kicker { position: absolute; top: 168px; left: 0; right: 0; text-align: center; font-family: 'Orbitron', sans-serif; font-weight: 700; font-size: 11px; letter-spacing: 6px; color: #9ff8ff; text-shadow: 0 0 8px rgba(56,246,255,.9); }
+  .tag { position: absolute; bottom: 20px; left: 0; right: 0; text-align: center; font-family: 'Orbitron', sans-serif; font-weight: 800; font-size: 15px; letter-spacing: 3px; color: #fff;
+    text-shadow: 0 0 6px #ff4bf0, 0 0 16px #ff3ea5, 0 2px 0 #000; }
+  .tag b { color: #ff4bf0; } .tag i { font-style: normal; color: #38f6ff; text-shadow: 0 0 6px #38f6ff, 0 0 16px #38f6ff, 0 2px 0 #000; }
+  .kicker span { display: inline-block; padding: 5px 12px 5px 18px; border-radius: 4px; background: rgba(7,3,15,.72); border: 1px solid rgba(56,246,255,.35); }
+  .shade { position: absolute; left: 0; right: 0; bottom: 0; height: 90px; background: linear-gradient(rgba(7,3,15,0), rgba(7,3,15,.85)); }
 </style></head>
-<body><canvas id="scene" width="320" height="180"></canvas><div class="shade"></div>
-<div class="title">SLIME<br>SMACK</div><div class="tag">SMACK IT BEFORE IT ESCAPES</div><div id="fl" class="floaters"></div>
+<body><canvas id="scene" width="630" height="500"></canvas><div class="shade"></div>
+<div class="title"><span>ORBIT</span><span>KNIGHT</span></div>
+<div class="rule"></div><div class="kicker"><span>A NEON ORBIT ROGUELITE</span></div>
+<div class="tag"><b>HOLD</b> TO SWING. <i>RELEASE</i> TO GUARD.</div>
 <script type="module">
-import { Scene, loadSprites } from '../game/js/scene.js';
-const sp = await loadSprites(['slime', 'grass', 'tree'], '../game/assets/sprites/');
+import { Scene } from '../game/js/scene.js';
 await document.fonts.ready;
-const scene = new Scene(document.getElementById('scene'), sp, document.getElementById('fl'));
-scene.handle([{ type: 'spawn', lane: 2 }]);
-scene.update(0.5);
-scene.draw();
+const cv = document.getElementById('scene');
+const scene = new Scene(cv, null, { domBloom: false });
+scene.setSize(630, 500);
+scene.mode = 'play';
+const c = scene.ctx;
+const T = 2.35;
+scene.t = T;
+// backdrop: sun over the grid, horizon a bit lower so the title sits in the sky
+scene.drawHorizon(c, 630, 500, T, { horizon: 0.62, sun: 0.3 });
+
+// a dark stage on the floor so the actors read
+{
+  c.save(); c.translate(315, 362); c.scale(1, 0.55);
+  const g = c.createRadialGradient(0, 0, 0, 0, 0, 300);
+  g.addColorStop(0, 'rgba(7,3,15,0.92)'); g.addColorStop(0.55, 'rgba(7,3,15,0.75)'); g.addColorStop(1, 'rgba(7,3,15,0)');
+  c.fillStyle = g; c.fillRect(-320, -320, 640, 640);
+  c.globalCompositeOperation = 'lighter';
+  c.strokeStyle = 'rgba(56,246,255,0.35)'; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 215, 0, Math.PI * 2); c.stroke();
+  c.strokeStyle = 'rgba(255,75,240,0.25)'; c.lineWidth = 8; c.stroke();
+  c.restore();
+}
+// the actors, in arena units around (240, 135), drawn big on the floor
+const k = 2.75; const cx = 315; const cy = 360;
+scene.k = k; scene.ox = cx - 240 * k; scene.oy = cy - 135 * k;
+const TAU = Math.PI * 2;
+const n = 4; const r = 36; const ang = 0.35;
+const game = {
+  p: { x: 240, y: 135, vx: 60, vy: -18, face: -0.28, inv: 0 },
+  orbit: { r, angle: ang, t: 0.85 },
+  stats: { rWide: 40 },
+  blades: [], enemies: [], shots: [], shards: [], hazards: [],
+  aegis: { on: false }, paused: false, hearts: 5,
+  bladeR: () => 7,
+};
+for (let i = 0; i < n; i++) { const a = ang + (i * TAU) / n; game.blades.push({ x: 240 + Math.cos(a) * r, y: 135 + Math.sin(a) * r, a }); }
+const foes = [
+  ['drone', 184, 116], ['brute', 302, 118], ['dart', 190, 160], ['ram', 300, 158], ['spitter', 160, 140],
+  ['drone', 330, 140], ['dart', 274, 98], ['mote', 214, 100], ['splitter', 146, 108], ['warden', 336, 104], ['bomber', 240, 175],
+];
+let id = 1;
+for (const [kind, x, y] of foes) {
+  const e = { id: id++, kind, x, y, r: { drone: 6, brute: 9, dart: 4, ram: 7, spitter: 6, mote: 3, splitter: 8, warden: 8, bomber: 6 }[kind], hp: 1, maxHp: 1, face: 0, flash: 0, t: 1, state: 'walk', timer: 1 };
+  e.face = Math.atan2(135 - y, 240 - x);
+  game.enemies.push(e);
+}
+game.shots.push({ x: 222, y: 120, vx: 60, vy: 30, r: 3, life: 3, color: 'green' });
+game.shards.push({ x: 258, y: 168, v: 2, pull: true, t: 0.3 }, { x: 226, y: 160, v: 1, pull: false, t: 0 });
+// a kill and a couple of hits mid-swing
+scene.handle([{ type: 'kill', x: 276, y: 126, kind: 'drone' }, { type: 'kill', x: 214, y: 150, kind: 'dart' }, { type: 'hit', x: 205, y: 118, dmg: 18, wide: true, kind: 'drone' }], game);
+scene.flares = scene.flares.filter((f) => f.size < 12);
+for (let i = 0; i < 6; i++) scene.update(1 / 60, null);
+scene.lastGame = game;
+// orbit history so the slashes draw as ribbons
+for (let i = 0; i <= 14; i++) scene.orbHist.push({ a: ang - 1.45 + i * (1.45 / 14), r, t: T });
+c.setTransform(1, 0, 0, 1, 0, 0);
+c.globalCompositeOperation = 'lighter';
+scene.drawShards(c, game);
+scene.drawEnemies(c, game);
+scene.drawShots(c, game);
+scene.drawFx(c);
+scene.drawOrbit(c, game);
+scene.drawKnight(c, game);
+c.setTransform(1, 0, 0, 1, 0, 0);
+scene.applyBloom(0.9);
+c.globalCompositeOperation = 'source-over';
+c.globalAlpha = 1;
 document.body.dataset.ready = '1';
 </script></body></html>

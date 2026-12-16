@@ -3,39 +3,56 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Slime Smack</title>
-<link rel="icon" href="assets/sprites/slime.png">
+<title>Orbit Knight</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307030f'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23ff4bf0' stroke-width='2'/%3E%3Cpath d='M22 16l-8-5v10z' fill='%2338f6ff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<!-- SAMPLE GAME "Slime Smack". Keep the frame (top bar, stage, side panel, modal, tip, toasts); replace the rest. -->
 <div id="app">
-  <header class="topbar">
-    <div class="brand"><img src="assets/sprites/slime.png" alt="" class="px brand-ico"><span>SLIME<br>SMACK</span></div>
-    <div class="chips">
-      <div class="chip gold" data-tip="Slimes smacked."><img src="assets/sprites/coin.png" class="px" alt=""><b id="score">0</b></div>
-      <div class="chip hearts" data-tip="A wrong lane or an escape costs a heart."><span id="hearts"></span></div>
-      <div class="chip"><span class="lbl">BEST</span><b id="best">0</b></div>
+  <header class="topbar" id="topbar">
+    <div class="brand" id="brand"></div>
+    <div class="hud-hearts" id="hearts" data-tip="<h4>HEARTS</h4>Touching an enemy or a shot costs one. Lose them all and the run ends."></div>
+    <div class="timeline" id="timeline" data-tip="<h4>WAVES</h4>Enemies get tougher every 30 s. <em>The Prism</em> arrives at 2:30.">
+      <div class="tl-top"><span class="tl-wave" id="wave">WAVE 1</span><span class="tl-next" id="waveNext">PRISM IN 2:30</span><b class="tl-time" id="time">0:00</b></div>
+      <div class="tl-track" id="tlTrack"><i class="tl-fill" id="tlFill"></i><span class="tl-knob" id="tlKnob"></span><span class="tl-boss" id="tlBoss"></span></div>
+    </div>
+    <div class="stat kills" data-tip="<h4>KILLS</h4>Your score."><span class="lbl">KILLS</span><b id="kills">0</b></div>
+    <div class="stat lvl" id="lvlBox" data-tip="<h4>LEVEL</h4>Collect shards to level up and pick an upgrade.">
+      <span class="lbl">LV</span><b id="level">1</b>
+      <div class="xpwrap"><div class="xpbar"><i id="xp"></i></div><small id="xpTxt">0 / 5</small></div>
+    </div>
+    <div class="tb-btns">
+      <button class="iconbtn" id="pauseBtn" data-act="pause" data-tip="Pause (Esc / P)"></button>
+      <button class="iconbtn" id="mute" data-act="mute" data-tip="Sound on / off (M)"></button>
     </div>
   </header>
-  <main class="layout">
-    <section class="col-left">
-      <div class="panel stage-panel">
-        <div class="stage-wrap" id="stageWrap">
-          <canvas id="scene" width="320" height="180"></canvas>
-          <div class="banner" id="banner"></div>
-          <div class="floaters" id="floaters"></div>
+  <main class="stage-area">
+    <div class="stage-wrap" id="stageWrap">
+      <canvas id="scene"></canvas>
+      <div class="vignette" id="vignette"></div>
+      <div class="floaters" id="floaters"></div>
+      <div class="bossbar" id="bossbar">
+        <div class="bb-top"><span class="nm">THE PRISM</span><span class="ph" id="bossPhase">PHASE I</span></div>
+        <div class="bar" id="bossBarIn"><i class="lag" id="bossLag"></i><i class="hp" id="bossHp"></i></div>
+      </div>
+      <div class="combo" id="combo"><div class="cb-n"><small>x</small><b id="comboN">0</b></div><div class="cb-l" id="comboL">STREAK</div><div class="cb-bar"><i id="comboBar"></i></div></div>
+      <div class="ov ov-orbit" id="ovOrbit">
+        <svg class="dial" id="dial" viewBox="-40 -40 80 80" fill="none">
+          <circle r="36" class="d-out"/>
+          <circle r="14" class="d-tight"/><circle r="32" class="d-wide"/>
+          <circle r="14" class="d-ring" id="dialRing"/>
+          <g id="dialBlades"></g>
+          <path d="M6 0L-4-5l2 5-2 5z" class="d-knight"/>
+        </svg>
+        <div class="ob-info">
+          <div class="ob-state" id="orbitState">TIGHT</div>
+          <div class="ob-hint" id="holdhint">HOLD TO SWING WIDE</div>
+          <div class="ob-stats"><span>DMG <b id="stDmg">6</b></span><span>BLADES <b id="stBlades">2</b></span><span>REACH <b id="stReach">46</b></span></div>
         </div>
       </div>
-      <div class="panel"><div class="lanes" id="lanes"></div></div>
-    </section>
-    <section class="col-right">
-      <div class="panel side">
-        <div class="panel-h"><span>HOW TO PLAY</span></div>
-        <p>A slime pops out of a hole. <em>Smack its lane</em> before it escapes.</p>
-        <p>Keys <em>1-5</em> or click. Wrong lane or an escape costs a heart. It gets faster.</p>
-      </div>
-    </section>
+      <div class="ov ov-build" id="build"></div>
+      <div class="banner" id="banner"></div>
+    </div>
   </main>
 </div>
 <div class="modal" id="modal"><div class="modal-card" id="modalCard"></div></div>
