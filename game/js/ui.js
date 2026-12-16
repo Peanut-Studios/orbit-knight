@@ -1,7 +1,17 @@
-// The page around the canvas: HUD, build panel, modals, toasts, tooltips, icons.
-import { RULES, UPGRADES } from './data.js';
+// Page primitives: icons, modal, banner, toasts, tooltips, small helpers.
+// The HUD lives in hud.js, the screens (title, pause, pick, end) in screens.js.
+import { UPGRADES } from './data.js';
 
 export const $ = (id) => document.getElementById(id);
+export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+export const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+export const fmtNum = (n) => Math.round(n).toLocaleString('en-US');
+
+// Restart a CSS animation class on an element.
+export function replay(el, cls) {
+  if (!el) return;
+  el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+}
 
 // Neon line icons (inline SVG, drawn in this repo).
 const C = { c: '#38f6ff', p: '#ff3ea5', m: '#ff4bf0', v: '#a35bff', y: '#ffe14a', r: '#ff3d5a', g: '#5bff9a', w: '#f4f0ff' };
@@ -15,104 +25,67 @@ const ICONS = {
   heart: `<path d="M32 52S10 38 10 24a11 11 0 0 1 22-3 11 11 0 0 1 22 3c0 14-22 28-22 28z" stroke="${C.r}" fill="${C.r}33"/><path d="M32 26v14M25 33h14" stroke="${C.w}"/>`,
   guard: `<path d="M32 8l20 8v14c0 12-8 22-20 26-12-4-20-14-20-26V16z" stroke="${C.c}" fill="${C.c}22"/><path d="M32 18v28M22 30h20" stroke="${C.m}"/>`,
 };
-export const icon = (id) => `<svg viewBox="0 0 64 64" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ICONS[id] || ''}</svg>`;
-export const heartSvg = (on) => `<svg viewBox="0 0 24 24" class="${on ? '' : 'gone'}"><path d="M12 21S2 14.5 2 8.5A5 5 0 0 1 12 6a5 5 0 0 1 10 2.5C22 14.5 12 21 12 21z" fill="currentColor"/></svg>`;
-export const LOGO = `<svg viewBox="0 0 64 64" fill="none" stroke-width="3" stroke-linecap="round"><circle cx="32" cy="32" r="24" stroke="#ff4bf0" stroke-dasharray="8 6"/><path d="M46 32L26 20l4 12-4 12z" stroke="#38f6ff" fill="#38f6ff33"/><path d="M32 4l4 6-4 4-4-4z" fill="#ff4bf0" stroke="#ff4bf0"/></svg>`;
-export const SOUND_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8a5 5 0 0 1 0 8M19 5a9 9 0 0 1 0 14"/></svg>';
-export const SOUND_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
+// More icons can arrive from shapes.js (EXTRA_ICONS); main.js merges them in.
+export const hasIcon = (id) => !!ICONS[id];
+export function addIcons(extra) { if (extra && typeof extra === 'object') Object.assign(ICONS, extra); }
+const fallbackIcon = (id) => `<path d="M32 6l22 13v26L32 58 10 45V19z" stroke="${C.v}" fill="${C.v}22"/><text x="32" y="40" text-anchor="middle" font-family="Orbitron, sans-serif" font-size="20" font-weight="900" fill="${C.w}" stroke="none">${esc(String(id || '?')[0].toUpperCase())}</text>`;
+export const icon = (id) => `<svg viewBox="0 0 64 64" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ICONS[id] || fallbackIcon(id)}</svg>`;
 
-export const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-
-export function renderHud(g, best) {
-  let h = '';
-  for (let i = 0; i < g.maxHearts; i++) h += heartSvg(i < g.hearts);
-  if ($('hearts').dataset.n !== `${g.hearts}/${g.maxHearts}`) { $('hearts').innerHTML = h; $('hearts').dataset.n = `${g.hearts}/${g.maxHearts}`; }
-  $('time').textContent = fmtTime(g.elapsed);
-  $('kills').textContent = `${g.kills}`;
-  $('level').textContent = `${g.level}`;
-  $('xp').style.width = `${Math.min(100, (g.xp / g.need) * 100)}%`;
-  $('best').textContent = `${best}`;
-  const o = g.orbit;
-  $('gaugeKnob').style.left = `${4 + o.t * 92}%`;
-  $('gauge').classList.toggle('wide', o.t > 0.5);
-  $('orbitState').textContent = o.t > 0.95 ? 'WIDE' : o.t < 0.05 ? 'TIGHT' : 'SWINGING';
-  $('stDmg').textContent = `${Math.round(RULES.dmg * g.stats.dmgMul * (1 + RULES.wideDmg * o.t))}`;
-  $('stBlades').textContent = `${g.stats.blades}`;
-  $('stReach').textContent = `${Math.round(g.stats.rWide)}`;
-  $('wave').textContent = g.bossSpawned ? 'BOSS' : `WAVE ${g.wave}`;
-  $('holdhint').classList.toggle('wide', o.t > 0.5);
-  const b = g.boss;
-  $('bossbar').classList.toggle('on', !!b);
-  if (b) $('bossHp').style.width = `${Math.max(0, (b.hp / b.maxHp) * 100)}%`;
+// Upgrade helpers that survive new fields (rarity, evolutions) arriving in data.js.
+export const upg = (id) => UPGRADES[id] || { name: id, desc: '', max: 1, icon: id };
+export const rarityOf = (u) => (u.evolve || u.evolution || u.evo || u.rarity === 'evolution' || u.rarity === 'evolve' ? 'evo' : ['rare', 'epic'].includes(u.rarity) ? u.rarity : 'common');
+export const RARITY_NAME = { common: 'COMMON', rare: 'RARE', epic: 'EPIC', evo: 'EVOLUTION' };
+export function upgradeTip(id, have) {
+  const u = upg(id); const r = rarityOf(u);
+  return esc(`<h4>${esc(u.name)}</h4><span class="r-${r}">${RARITY_NAME[r]}</span><br>${esc(u.desc)}${have != null ? `<br><em>${have} / ${u.max}</em>` : ''}`);
 }
+export const slotHtml = (id, n) => `<div class="slot r-${rarityOf(upg(id))}" data-tip="${upgradeTip(id, n)}">${icon(upg(id).icon || id)}<b>${n}</b></div>`;
 
-export function renderBuild(g) {
-  const ids = Object.keys(g.owned);
-  $('build').innerHTML = ids.length
-    ? ids.map((id) => `<div class="slot" data-tip="<h4>${UPGRADES[id].name}</h4>${UPGRADES[id].desc}<br><em>x${g.owned[id]}</em> of ${UPGRADES[id].max}">${icon(UPGRADES[id].icon)}<b>${g.owned[id]}</b></div>`).join('')
-    : '<div class="empty">Level up to add upgrades.</div>';
+export const heartSvg = () => '<svg viewBox="0 0 24 24"><path d="M12 21S2 14.5 2 8.5A5 5 0 0 1 12 6a5 5 0 0 1 10 2.5C22 14.5 12 21 12 21z" fill="currentColor"/></svg>';
+export const LOGO = '<svg viewBox="0 0 64 64" fill="none" stroke-width="3" stroke-linecap="round"><circle cx="32" cy="32" r="24" stroke="#ff4bf0" stroke-dasharray="8 6"/><path d="M46 32L26 20l4 12-4 12z" stroke="#38f6ff" fill="#38f6ff33"/><path d="M32 4l4 6-4 4-4-4z" fill="#ff4bf0" stroke="#ff4bf0"/></svg>';
+export const SOUND_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8a5 5 0 0 1 0 8M19 5a9 9 0 0 1 0 14"/></svg>';
+export const SOUND_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
+export const PAUSE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+export const PRISM_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2l9 16H3z"/><path d="M12 2v16M7 11h10" opacity=".6"/></svg>';
+
+export function modal(html, kind = '') {
+  const m = $('modal');
+  $('modalCard').innerHTML = html;
+  $('modalCard').className = `modal-card ${kind}`;
+  m.className = `modal on ${kind}`;
+  $('tip').classList.remove('on');
 }
-
-export function modal(html, clear = false) { $('modalCard').innerHTML = html; $('modal').classList.add('on'); $('modal').classList.toggle('clear', clear); }
-export function closeModal() { $('modal').classList.remove('on'); }
+export function closeModal() { $('modal').className = 'modal'; $('tip').classList.remove('on'); }
+export const modalOn = () => $('modal').classList.contains('on');
 
 export function banner(text, kind = '', sub = '') {
   const el = $('banner');
   el.className = `banner ${kind}`;
-  el.innerHTML = `${text}${sub ? `<small>${sub}</small>` : ''}`;
+  el.innerHTML = `<span class="bt" data-t="${esc(text)}">${esc(text)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}`;
   void el.offsetWidth;
   el.classList.add('show');
 }
 
-export function toast(text, kind = '') {
+export function toast(text, kind = '', iconId = null) {
+  const box = $('toasts');
+  while (box.childElementCount > 3) box.firstChild.remove();
   const el = document.createElement('div');
   el.className = `toast ${kind}`;
-  el.textContent = text;
-  $('toasts').appendChild(el);
+  el.innerHTML = `${iconId ? icon(iconId) : ''}<span>${esc(text)}</span>`;
+  box.appendChild(el);
   setTimeout(() => el.remove(), 2600);
-}
-
-export function pickModal(g) {
-  const cards = g.choices.map((id, i) => {
-    const u = UPGRADES[id]; const have = g.owned[id] || 0;
-    const pips = Array.from({ length: u.max }, (_, k) => `<i class="${k < have ? 'on' : ''}"></i>`).join('');
-    return `<button class="pick" data-pick="${id}"><kbd>${i + 1}</kbd>${icon(u.icon)}<div class="nm">${u.name.toUpperCase()}</div><div class="ds">${u.desc}</div><div class="pips">${pips}</div></button>`;
-  }).join('');
-  modal(`<div class="tag">LEVEL ${g.level}</div><h2>CHOOSE AN UPGRADE</h2><div class="row">${cards}</div>`, true);
-}
-
-export function titleModal(best) {
-  modal(`<svg class="hero" viewBox="0 0 120 120" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="60" cy="60" r="44" stroke="#a35bff" stroke-dasharray="4 8" opacity=".6"/>
-      <g class="orb"><path d="M60 8l6 12-6 6-6-6z" stroke="#ff4bf0" fill="#ff4bf044"/><path d="M60 112l-6-12 6-6 6 6z" stroke="#ff4bf0" fill="#ff4bf044"/><path d="M112 60l-12 6-6-6 6-6z" stroke="#38f6ff" fill="#38f6ff44"/></g>
-      <path d="M78 60L54 44l6 16-6 16z" stroke="#38f6ff" fill="#38f6ff33"/><circle cx="60" cy="60" r="3" fill="#fff"/></svg>
-    <div class="tag">A NEON ORBIT ROGUELITE</div><h1>ORBIT<br>KNIGHT</h1>
-    <ul class="how"><li>The knight follows your <em>mouse</em> (or WASD).</li>
-    <li><strong>Hold</strong> the button or Space: blades swing <strong>wide</strong>. More reach, triple damage.</li>
-    <li><em>Let go</em>: blades pull <em>tight</em>. Fast spin, big knockback, and they eat enemy shots.</li>
-    <li>Collect shards, pick upgrades, and break <strong>the Prism</strong> at 2:30.</li></ul>
-    <button class="btn hot fight" data-act="start">PLAY</button>
-    <div class="best">BEST: ${best} KILLS</div>`);
-}
-
-export function endModal(g, best, newBest) {
-  const title = g.won ? '<h1 class="win">PRISM<br>BROKEN</h1>' : '<h1 class="lose">KNIGHT<br>DOWN</h1>';
-  const line = g.won ? 'The swarm scatters. You win.' : g.bossSpawned ? 'The Prism held. So close.' : 'The swarm got through.';
-  modal(`<div class="tag">${g.won ? 'VICTORY' : 'RUN OVER'}</div>${title}<p>${line}${newBest ? ' <b style="color:var(--yellow)">New best!</b>' : ''}</p>
-    <div class="stats-grid"><div>TIME<b>${fmtTime(g.elapsed)}</b></div><div>KILLS<b>${g.kills}</b></div><div>LEVEL<b>${g.level}</b></div><div>BEST<b>${best}</b></div></div>
-    <div class="build" style="max-width:420px;margin:0 auto 18px;grid-template-columns:repeat(8,1fr)">${Object.keys(g.owned).map((id) => `<div class="slot" data-tip="<h4>${UPGRADES[id].name}</h4>x${g.owned[id]}">${icon(UPGRADES[id].icon)}<b>${g.owned[id]}</b></div>`).join('')}</div>
-    <button class="btn hot fight" data-act="start">PLAY AGAIN</button>`);
 }
 
 // Tooltips: any element with data-tip (HTML allowed).
 export function initTips() {
   const tip = $('tip');
   document.addEventListener('mousemove', (ev) => {
-    const el = ev.target.closest('[data-tip]');
-    if (!el) { tip.classList.remove('on'); return; }
-    tip.innerHTML = el.dataset.tip;
+    const el = ev.target.closest?.('[data-tip]');
+    if (!el || el.closest('.hud-off')) { tip.classList.remove('on'); return; }
+    if (tip.dataset.src !== el.dataset.tip) { tip.innerHTML = el.dataset.tip; tip.dataset.src = el.dataset.tip; }
     tip.classList.add('on');
-    tip.style.left = `${Math.min(window.innerWidth - tip.offsetWidth - 8, ev.clientX + 14)}px`;
-    tip.style.top = `${Math.min(window.innerHeight - tip.offsetHeight - 8, ev.clientY + 16)}px`;
+    tip.style.left = `${Math.max(8, Math.min(window.innerWidth - tip.offsetWidth - 8, ev.clientX + 14))}px`;
+    tip.style.top = `${Math.max(8, Math.min(window.innerHeight - tip.offsetHeight - 8, ev.clientY + 18))}px`;
   });
+  document.addEventListener('mouseleave', () => tip.classList.remove('on'));
 }

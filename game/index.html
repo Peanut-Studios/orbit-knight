@@ -9,52 +9,50 @@
 </head>
 <body>
 <div id="app">
-  <header class="topbar">
+  <header class="topbar" id="topbar">
     <div class="brand" id="brand"></div>
-    <div class="chips">
-      <div class="chip hearts" id="hearts" data-tip="<h4>HEARTS</h4>Touching an enemy or a shot costs one. Lose them all and the run ends."></div>
-      <div class="chip time" data-tip="<h4>TIME</h4>The Prism arrives at <em>2:30</em>."><span class="lbl">TIME</span><b id="time">0:00</b></div>
-      <div class="chip kills" data-tip="<h4>KILLS</h4>Your score."><span class="lbl">KILLS</span><b id="kills">0</b></div>
-      <div class="chip lvl" data-tip="<h4>LEVEL</h4>Collect shards to level up and pick an upgrade."><span class="lbl">LV</span><b id="level">1</b><div class="xpbar"><i id="xp"></i></div></div>
-      <div class="chip best" data-tip="<h4>BEST</h4>Most kills in one run."><span class="lbl">BEST</span><b id="best">0</b></div>
+    <div class="hud-hearts" id="hearts" data-tip="<h4>HEARTS</h4>Touching an enemy or a shot costs one. Lose them all and the run ends."></div>
+    <div class="timeline" id="timeline" data-tip="<h4>WAVES</h4>Enemies get tougher every 30 s. <em>The Prism</em> arrives at 2:30.">
+      <div class="tl-top"><span class="tl-wave" id="wave">WAVE 1</span><span class="tl-next" id="waveNext">PRISM IN 2:30</span><b class="tl-time" id="time">0:00</b></div>
+      <div class="tl-track" id="tlTrack"><i class="tl-fill" id="tlFill"></i><span class="tl-knob" id="tlKnob"></span><span class="tl-boss" id="tlBoss"></span></div>
+    </div>
+    <div class="stat kills" data-tip="<h4>KILLS</h4>Your score."><span class="lbl">KILLS</span><b id="kills">0</b></div>
+    <div class="stat lvl" id="lvlBox" data-tip="<h4>LEVEL</h4>Collect shards to level up and pick an upgrade.">
+      <span class="lbl">LV</span><b id="level">1</b>
+      <div class="xpwrap"><div class="xpbar"><i id="xp"></i></div><small id="xpTxt">0 / 5</small></div>
+    </div>
+    <div class="tb-btns">
+      <button class="iconbtn" id="pauseBtn" data-act="pause" data-tip="Pause (Esc / P)"></button>
       <button class="iconbtn" id="mute" data-act="mute" data-tip="Sound on / off (M)"></button>
     </div>
   </header>
-  <main class="layout">
-    <section class="col-left">
-      <div class="panel stage-panel">
-        <div class="stage-wrap" id="stageWrap">
-          <canvas id="scene"></canvas>
-          <div class="bossbar" id="bossbar"><div class="nm">THE PRISM</div><div class="bar"><i id="bossHp"></i></div></div>
-          <div class="banner" id="banner"></div>
-          <div class="floaters" id="floaters"></div>
-          <div class="holdhint" id="holdhint">HOLD TO SWING WIDE</div>
+  <main class="stage-area">
+    <div class="stage-wrap" id="stageWrap">
+      <canvas id="scene"></canvas>
+      <div class="vignette" id="vignette"></div>
+      <div class="floaters" id="floaters"></div>
+      <div class="bossbar" id="bossbar">
+        <div class="bb-top"><span class="nm">THE PRISM</span><span class="ph" id="bossPhase">PHASE I</span></div>
+        <div class="bar"><i class="lag" id="bossLag"></i><i class="hp" id="bossHp"></i><span class="notch"></span></div>
+      </div>
+      <div class="combo" id="combo"><div class="cb-n"><small>x</small><b id="comboN">0</b></div><div class="cb-l" id="comboL">STREAK</div><div class="cb-bar"><i id="comboBar"></i></div></div>
+      <div class="ov ov-orbit" id="ovOrbit">
+        <svg class="dial" id="dial" viewBox="-40 -40 80 80" fill="none">
+          <circle r="36" class="d-out"/>
+          <circle r="14" class="d-tight"/><circle r="32" class="d-wide"/>
+          <circle r="14" class="d-ring" id="dialRing"/>
+          <g id="dialBlades"></g>
+          <path d="M6 0L-4-5l2 5-2 5z" class="d-knight"/>
+        </svg>
+        <div class="ob-info">
+          <div class="ob-state" id="orbitState">TIGHT</div>
+          <div class="ob-hint" id="holdhint">HOLD TO SWING WIDE</div>
+          <div class="ob-stats"><span>DMG <b id="stDmg">6</b></span><span>BLADES <b id="stBlades">2</b></span><span>REACH <b id="stReach">46</b></span></div>
         </div>
       </div>
-    </section>
-    <section class="col-right">
-      <div class="panel">
-        <div class="panel-h"><span>ORBIT</span><small id="orbitState">TIGHT</small></div>
-        <div class="gauge" id="gauge"><i id="gaugeKnob"></i></div>
-        <div class="gauge-l"><span>TIGHT · GUARD</span><span>WIDE · STRIKE</span></div>
-        <div class="statrow">
-          <div data-tip="<h4>DAMAGE</h4>Per blade hit, right now. Wide hits up to 3x harder.">DMG<b id="stDmg">6</b></div>
-          <div data-tip="<h4>BLADES</h4>Blades in your orbit.">BLADES<b id="stBlades">2</b></div>
-          <div data-tip="<h4>REACH</h4>How far a wide swing reaches.">REACH<b id="stReach">46</b></div>
-        </div>
-      </div>
-      <div class="panel">
-        <div class="panel-h"><span>BUILD</span><small id="wave">WAVE 1</small></div>
-        <div class="build" id="build"></div>
-      </div>
-      <div class="panel side">
-        <div class="panel-h"><span>HOW TO PLAY</span></div>
-        <p>The knight follows your <em>mouse</em> (or <kbd>WASD</kbd>).</p>
-        <p><em>Hold</em> the button or <kbd>SPACE</kbd> to swing the blades <em>wide</em>: more reach, triple damage.</p>
-        <p><em>Let go</em> to pull them <em>tight</em>: fast spin, big knockback, and they eat enemy shots.</p>
-        <p>Grab shards, level up, and break <em>the Prism</em> at 2:30.</p>
-      </div>
-    </section>
+      <div class="ov ov-build" id="build"></div>
+      <div class="banner" id="banner"></div>
+    </div>
   </main>
 </div>
 <div class="modal" id="modal"><div class="modal-card" id="modalCard"></div></div>
