@@ -186,12 +186,13 @@ export class Game {
       const twin = this.lv('twinmoon');
       this.cds.boomer = twin ? 0.7 : 2.2 / bl;
       const target = this.nearestEnemy(p.x, p.y, 240);
-      const base = target ? Math.atan2(target.y - p.y, target.x - p.x) : p.face;
       const n = twin ? 2 : 1;
       for (let i = 0; i < n; i++) {
-        const a = base + (n > 1 ? (i - 0.5) * 0.7 : 0);
         const b = this.blades[i % this.blades.length];
-        this.hazards.push({ kind: 'boomer', friendly: true, x: b.x, y: b.y, vx: Math.cos(a) * 280, vy: Math.sin(a) * 280, a: 0, r: twin ? 10 : 6, t: 0, back: false, hits: new Map() });
+        // thrown from the blade straight at the nearest enemy (or where the knight faces)
+        const base = target ? Math.atan2(target.y - b.y, target.x - b.x) : p.face;
+        const a = base + (n > 1 ? (i - 0.5) * 0.5 : 0);
+        this.hazards.push({ kind: 'boomer', friendly: true, x: b.x, y: b.y, vx: Math.cos(a) * 340, vy: Math.sin(a) * 340, a: 0, r: twin ? 10 : 6, t: 0, back: false, hits: new Map() });
       }
       this.events.push({ type: 'boomer', x: p.x, y: p.y });
     }
@@ -237,12 +238,12 @@ export class Game {
     while (!this.bossSpawned && this.tl < TIMELINE.length && TIMELINE[this.tl].t <= t) this.formation(TIMELINE[this.tl++]);
     this.calm = Math.max(0, this.calm - dt);
     // the trickle
-    const rate = this.bossSpawned ? 0.45 : this.calm > 0 ? 0 : spawnRate(t);
+    const rate = this.bossSpawned ? BOSS.trickle[this.boss ? this.boss.phase - 1 : 0] : this.calm > 0 ? 0 : spawnRate(t);
     this.spawnAcc += rate * dt;
     while (this.spawnAcc >= 1) {
       this.spawnAcc -= 1;
       if (this.enemies.length >= RULES.maxEnemies) continue;
-      const kind = this.bossSpawned ? this.rng.pick(['drone', 'dart', 'mote']) : this.pickKind(t);
+      const kind = this.bossSpawned ? this.rng.pick(BOSS.trickleKinds) : this.pickKind(t);
       const [x, y] = this.edgePoint();
       const n = ENEMIES[kind].pack || 1;
       for (let i = 0; i < n; i++) {
@@ -467,11 +468,11 @@ export class Game {
     e.timer = BOSS.gap[i];
     if (atk === 'ring') {
       const n = BOSS.ringN[i]; const off = e.t * 0.7;
-      const layers = e.phase === 3 ? 2 : 1;
+      const layers = BOSS.ringLayers[i];
       for (let k = 0; k < layers; k++) {
         for (let j = 0; j < n; j++) {
           const a = off + (j * TAU) / n + k * (Math.PI / n);
-          const sp = 70 + k * 22;
+          const sp = BOSS.ringSpeed + k * 24;
           this.fire(e.x + Math.cos(a) * 22, e.y + Math.sin(a) * 22, Math.cos(a) * sp, Math.sin(a) * sp, 'violet');
         }
       }
@@ -492,10 +493,10 @@ export class Game {
       const n = 5 + i * 2; const spread = 0.16; const a0 = Math.atan2(this.p.y - e.y, this.p.x - e.x);
       for (let j = 0; j < n; j++) {
         const a = a0 + (j - (n - 1) / 2) * spread;
-        this.fire(e.x + Math.cos(a) * 22, e.y + Math.sin(a) * 22, Math.cos(a) * 135, Math.sin(a) * 135, 'magenta', 'spike');
+        this.fire(e.x + Math.cos(a) * 22, e.y + Math.sin(a) * 22, Math.cos(a) * BOSS.fanSpeed, Math.sin(a) * BOSS.fanSpeed, 'magenta', 'spike');
       }
     } else if (atk === 'summon') {
-      const kinds = [['drone', 'drone', 'drone'], ['mote', 'mote', 'mote', 'mote', 'mote', 'splitter'], ['bomber', 'bomber', 'warden', 'mote', 'mote', 'mote']][i];
+      const kinds = BOSS.summon[i];
       for (const k of kinds) {
         const a = this.rng.next() * TAU;
         this.addEnemy(k, e.x + Math.cos(a) * 30, e.y + Math.sin(a) * 30);
@@ -537,7 +538,7 @@ export class Game {
       if (s.friendly) {
         for (const e of this.enemies) {
           if (e.dead || dist2(s.x, s.y, e.x, e.y) >= (e.r + s.r) ** 2) continue;
-          if (!this.shielded(e, s.x - s.vx, s.y - s.vy)) this.damage(e, s.dmg, {});
+          if (this.shielded(e, s.x - s.vx, s.y - s.vy)) this.deflect(e); else this.damage(e, s.dmg, {});
           s.life = 0; break;
         }
       } else if (p.inv <= 0 && dist2(s.x, s.y, p.x, p.y) < (RULES.bodyR + s.r) ** 2) {
@@ -590,7 +591,7 @@ export class Game {
         }
       } else if (h.kind === 'boomer') {
         h.a += dt * 22;
-        if (!h.back && h.t > 0.5) h.back = true;
+        if (!h.back && h.t > 0.55) h.back = true;
         if (h.back) {
           const dx = p.x - h.x; const dy = p.y - h.y; const l = Math.hypot(dx, dy) || 1;
           const sp = 200 + h.t * 160;
@@ -729,12 +730,13 @@ export class Game {
     if (e.elite) this.shards.push({ x: e.x, y: e.y, v: d.xp * RULES.elite.xp, pull: false, t: 0, chest: true });
     else if (d.xp && (d.drop == null || this.rng.next() < d.drop)) this.shards.push({ x: e.x, y: e.y, v: d.xp, pull: false, t: 0 });
     if (d.splits) {
-      for (let i = 0; i < d.splits * (e.elite ? 2 : 1); i++) {
-        const a = e.face + Math.PI + (i - (d.splits - 1) / 2) * 0.9;
+      const n = d.splits * (e.elite ? 2 : 1);
+      for (let i = 0; i < n; i++) {
+        const a = e.face + Math.PI + (i - (n - 1) / 2) * (e.elite ? 0.5 : 0.9);
         const s = this.addEnemy('splitling', e.x + Math.cos(a) * 5, e.y + Math.sin(a) * 5);
         s.kx = Math.cos(a) * 120; s.ky = Math.sin(a) * 120; s.hitCd = 0.25;
       }
-      this.events.push({ type: 'split', x: e.x, y: e.y, n: d.splits });
+      this.events.push({ type: 'split', x: e.x, y: e.y, n });
     }
     if (e.kind === 'bomber') this.explode(e.x, e.y, d.blast * (e.elite ? 1.4 : 1), { src: e });
     if (!d.boss) {
@@ -866,6 +868,7 @@ export class Game {
   // The level-up pick. Returns true if it was one of the choices.
   choose(id) {
     if (!this.choices || !this.choices.includes(id)) return false;
+    this.events = []; // only what the pick itself caused (the step's events were already read)
     this.owned[id] = (this.owned[id] || 0) + 1;
     const s = this.stats;
     if (id === 'blade') s.blades += 1;

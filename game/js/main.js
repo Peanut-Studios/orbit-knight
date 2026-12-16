@@ -1,10 +1,11 @@
 // Wires the rules (logic.js), the canvas (scene.js), sounds (audio.js) and the page
 // (ui.js primitives, hud.js the in-game HUD, screens.js the modal screens).
-import { ARENA, UPGRADES } from './data.js';
+import { ARENA } from './data.js';
+import { EXTRA_ICONS } from './shapes.js';
 import { Game } from './logic.js';
 import { Scene } from './scene.js';
 import * as audio from './audio.js';
-import { $, closeModal, modalOn, banner, toast, replay, initTips, addIcons, hasIcon, upg, LOGO, SOUND_ON, SOUND_OFF, PAUSE_ICON } from './ui.js';
+import { $, closeModal, modalOn, banner, toast, replay, initTips, addIcons, upg, LOGO, SOUND_ON, SOUND_OFF, PAUSE_ICON } from './ui.js';
 import { run, resetRun, trackEvents, tickRun, initHud, renderHud, renderBuild } from './hud.js';
 import { titleModal, settingsModal, pauseModal, pickModal, endModal } from './screens.js';
 import { settings, saveSettings, records, recordRun } from './store.js';
@@ -85,12 +86,19 @@ function choose(id) {
 }
 
 const WAVE_SUB = { 2: 'DARTS INCOMING', 3: 'BRUTES AND RAMS', 4: 'SPITTERS', 5: 'HOLD THE LINE' };
-// Events from other workers' content: banners and toasts for the ones that matter.
+const FORMATION = { ring: 'ENCIRCLED', line: 'LINE ASSAULT' };
+const PHASE_SUB = { 2: 'THE PRISM SPLITS ITS LIGHT', 3: 'LAST STAND' };
+const caps = (s) => String(s || '').toUpperCase();
+// Banners and toasts for the events that matter (wave, formation, elite, chest, evolve, phase, boss).
 function onSpecial(ev) {
   for (const e of ev) {
-    if (e.type === 'evolve') { const u = upg(e.id); banner('EVOLVED', 'evo', u.name.toUpperCase()); toast(`EVOLVED · ${u.name.toUpperCase()}`, 'evo', u.icon || e.id); }
-    else if (e.type === 'elite') toast(`ELITE ${String(e.kind || '').toUpperCase()} INBOUND`.replace('  ', ' '), 'bad');
-    else if (e.type === 'chest') toast(e.text || 'CACHE OPENED', 'gold');
+    if (e.type === 'evolve') { const u = upg(e.id); banner('EVOLVED', 'evo', caps(u.name)); toast(`EVOLVED · ${caps(u.name)}`, 'evo', u.icon || e.id); }
+    else if (e.type === 'elite') toast(`ELITE ${caps(e.kind)} INBOUND`.replace('  ', ' '), 'bad');
+    else if (e.type === 'chest') toast(e.text || 'CACHE OPENED · FREE UPGRADE', 'gold');
+    else if (e.type === 'formation' && e.shape !== 'pack') toast(`${FORMATION[e.shape]}${e.side ? ` · ${caps(e.side)}` : ''} · ${caps(e.kind)}S`, 'bad');
+    else if (e.type === 'breather') toast('BREATHER · COLLECT YOUR SHARDS', '');
+    else if (e.type === 'revive') banner('REBORN', 'evo', 'PHOENIX CORE');
+    else if (e.type === 'phase' && e.n < 3) banner(`PHASE ${e.n === 2 ? 'II' : e.n}`, 'lose', PHASE_SUB[e.n]);
   }
 }
 
@@ -100,13 +108,13 @@ function onEvents(g) {
   scene.handle(ev, g);
   audio.playEvents?.(ev);
   const m = trackEvents(ev);
-  if (m) toast(`x${m} STREAK`, m >= 50 ? 'evo' : 'gold');
+  if (m >= 25) toast(`x${m} STREAK`, m >= 50 ? 'evo' : 'gold'); // smaller streaks show on the meter only
   onSpecial(ev);
   for (const e of ev) {
     if (e.type === 'hurt') replay($('stageWrap'), 'chroma');
     else if (e.type === 'wave') banner(`WAVE ${e.n}`, '', WAVE_SUB[e.n] || 'HOLD THE LINE');
     else if (e.type === 'boss') banner('THE PRISM', 'lose', 'BREAK IT TO WIN');
-    else if (e.type === 'enrage') { banner('ENRAGED', 'lose', 'PHASE II'); }
+    else if (e.type === 'enrage') banner('ENRAGED', 'lose', 'PHASE III · LAST STAND');
     else if (e.type === 'level') replay($('xp'), 'flash');
   }
 }
@@ -137,6 +145,7 @@ function frame(now) {
     if (keys.has('KeyS') || keys.has('ArrowDown')) ky += 1;
     if (kx || ky) input.tx = null;
     const inp = { tx: input.tx, ty: input.ty, kx, ky, wide: input.hold || input.key };
+    if (scene.hitStop > 0) acc = 0; // true hit-stop: the rules freeze while the scene holds the frame
     while (acc >= STEP && state.phase === 'play') {
       acc -= STEP;
       g.step(STEP, inp);
@@ -227,26 +236,28 @@ document.addEventListener('keyup', (ev) => {
   keys.delete(ev.code);
 });
 
-// The stage keeps 16:9 and takes all the room under the top bar.
+// The stage keeps 16:9 and takes all the room under the top bar (which scales with it).
+let ui = 1;
 function fit() {
-  const pad = window.innerWidth < 700 ? 6 : 10;
-  const top = $('topbar').offsetHeight;
-  const availW = window.innerWidth - pad * 2;
-  const availH = window.innerHeight - top - pad * 2;
-  let w = Math.min(availW, (availH * 16) / 9);
-  w = Math.max(320, Math.floor(w));
+  const W = window.innerWidth; const H = window.innerHeight;
+  const pad = W < 700 ? 6 : 10;
+  const bar = $('topbar').getBoundingClientRect().height / ui; // unscaled top bar height
+  let w = 0;
+  for (let i = 0; i < 3; i++) {
+    w = Math.max(320, Math.floor(Math.min(W - pad * 2, ((H - pad - 4 - bar * ui) * 16) / 9)));
+    ui = Math.max(0.8, Math.min(1.35, w / 1150));
+  }
   const h = Math.round((w * 9) / 16);
-  document.documentElement.style.setProperty('--sw', `${w}px`);
-  document.documentElement.style.setProperty('--sh', `${h}px`);
-  document.documentElement.style.setProperty('--ui', `${Math.max(0.8, Math.min(1.35, w / 1150)).toFixed(3)}`);
+  const css = document.documentElement.style;
+  css.setProperty('--sw', `${w}px`);
+  css.setProperty('--sh', `${h}px`);
+  css.setProperty('--ui', ui.toFixed(3));
+  css.setProperty('--mz', Math.max(0.9, Math.min(1.3, Math.min(W / 1280, H / 720))).toFixed(3));
+  css.setProperty('--toast-top', `${Math.round((pad + bar * ui) / ui + 62)}px`);
   scene.resize(w, h);
 }
 
-// New upgrade icons from the content worker, when that file exists.
-// Only fetched when data.js names an icon ui.js does not draw, so a missing file never 404s.
-if (Object.values(UPGRADES).some((u) => !hasIcon(u.icon))) {
-  try { const shapes = await import('./shapes.js'); addIcons(shapes.EXTRA_ICONS); } catch { /* not there yet */ }
-}
+addIcons(EXTRA_ICONS); // upgrade icons drawn by the content worker (shapes.js)
 
 $('brand').innerHTML = `${LOGO}<span>ORBIT<br>KNIGHT</span>`;
 $('pauseBtn').innerHTML = PAUSE_ICON;

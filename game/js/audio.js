@@ -27,7 +27,8 @@ const vol = { master: 1, music: 1, sfx: 1 };
 let N = null; // node graph
 let noiseBuf = null;
 let active = 0; // live sfx voices
-const MAX_VOICES = 40;
+const MAX_VOICES = 32; // soft cap: small, frequent sounds give way first
+const HARD_CAP = 56; // nothing plays past this, not even the big moments
 const lastAt = {};
 
 // ---------------------------------------------------------------- setup
@@ -170,6 +171,7 @@ function finish(src, stopAt, counted = true) {
 
 // One oscillator voice with pitch glide, optional filter sweep, pan and reverb send.
 function sOsc({ type = 'square', f0 = 440, f1 = f0, dur = 0.1, vol: v = 0.2, at = 0, a = 0.004, pan = 0, rev = 0, lp = 0, lp1 = lp, q = 1, detune = 0, dest = null, curve = 'exp' }) {
+  if (active >= HARD_CAP) return;
   const t = ac.currentTime + 0.005 + at;
   const o = ac.createOscillator(); const g = ac.createGain();
   o.type = type; o.detune.value = detune;
@@ -196,6 +198,7 @@ function sOsc({ type = 'square', f0 = 440, f1 = f0, dur = 0.1, vol: v = 0.2, at 
 
 // Filtered noise burst with a sweepable filter.
 function sNoise({ dur = 0.2, vol: v = 0.2, at = 0, a = 0.002, ftype = 'lowpass', f0 = 1200, f1 = f0, q = 0.8, pan = 0, rev = 0, dest = null, swell = false }) {
+  if (active >= HARD_CAP) return;
   const t = ac.currentTime + 0.005 + at;
   const src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = dur > 1.8;
   const f = biquad(ftype, f0, q);
@@ -285,6 +288,7 @@ function sfxKill(e) {
 }
 
 function sfxBossDeath(e) {
+  if (!limited('bossDeath', 2000)) return;
   const pan = panX(e) * 0.5;
   // long explosion: sweeping noise, falling sub, crackle bursts, big room
   sNoise({ dur: 3.2, vol: 0.38, ftype: 'lowpass', f0: 5000, f1: 90, q: 0.9, pan, rev: 0.6 });
@@ -296,9 +300,10 @@ function sfxBossDeath(e) {
 }
 
 function sfxHurt(e) {
+  if (!limited('hurt', 120)) return;
   const pan = panX(e) * 0.5;
   // big low thump + distorted growl + dirt; dip the music for impact
-  sOsc({ type: 'sine', f0: 130, f1: 38, dur: 0.45, vol: 0.45, a: 0.003, important: true });
+  sOsc({ type: 'sine', f0: 130, f1: 38, dur: 0.45, vol: 0.45, a: 0.003 });
   sOsc({ type: 'sawtooth', f0: 220, f1: 55, dur: 0.38, vol: 0.22, lp: 1800, lp1: 200, q: 2, dest: N.hurtShaper, pan });
   sNoise({ dur: 0.3, vol: 0.22, ftype: 'lowpass', f0: 2400, f1: 200, pan });
   const t = ac.currentTime;
@@ -308,6 +313,7 @@ function sfxHurt(e) {
 }
 
 function sfxLevel() {
+  if (!limited('level', 150)) return;
   // sparkling arpeggio in A major pentatonic, with shimmer
   [0, 4, 7, 12, 16, 19, 24].forEach((s, i) => {
     sOsc({ type: 'triangle', f0: hz(s + 24), dur: 0.3, vol: 0.075, at: i * 0.045, pan: (i / 6) * 1.2 - 0.6, rev: 0.4 });
@@ -326,6 +332,7 @@ function sfxShard() {
 }
 
 function sfxBossArrive() {
+  if (!limited('bossIn', 3000)) return;
   // riser (noise sweep + saw climb) then a huge impact at ~1.9 s
   sNoise({ dur: 1.85, vol: 0.2, ftype: 'bandpass', f0: 250, f1: 6000, q: 2, swell: true, rev: 0.3 });
   sOsc({ type: 'sawtooth', f0: 70, f1: 560, dur: 1.85, vol: 0.07, a: 1.6, lp: 300, lp1: 5000, q: 5 });
@@ -338,6 +345,7 @@ function sfxBossArrive() {
 }
 
 function sfxEnrage(e) {
+  if (!limited('enrage', 1000)) return;
   const pan = panX(e) * 0.5;
   sOsc({ type: 'sawtooth', f0: 58, f1: 42, dur: 1.2, vol: 0.16, a: 0.08, lp: 1400, lp1: 200, q: 6, dest: N.hurtShaper, pan });
   sOsc({ type: 'sawtooth', f0: 61.5, f1: 44, dur: 1.2, vol: 0.12, a: 0.08, lp: 1400, lp1: 200, q: 6, dest: N.hurtShaper, pan });
@@ -384,6 +392,7 @@ function sfxElite(e) {
 }
 
 function sfxEvolve() {
+  if (!limited('evolve', 400)) return;
   // big shimmering chord swell + rising sparkle
   [0, 7, 12, 16, 19, 24].forEach((s, i) => sOsc({ type: 'sawtooth', f0: hz(s + 12), dur: 1.4, vol: 0.035, a: 0.25, lp: 1200, lp1: 5000, q: 1.5, detune: (i % 2 ? 1 : -1) * 8, rev: 0.6 }));
   [0, 4, 7, 12, 16, 19, 24, 28].forEach((s, i) => sOsc({ type: 'triangle', f0: hz(s + 36), dur: 0.25, vol: 0.05, at: 0.15 + i * 0.05, pan: (i / 7) * 1.4 - 0.7, rev: 0.5 }));
@@ -391,6 +400,7 @@ function sfxEvolve() {
 }
 
 function sfxChest(e) {
+  if (!limited('chest', 200)) return;
   const pan = panX(e);
   [0, 4, 7, 11, 12, 16].forEach((s, i) => sOsc({ type: 'sine', f0: hz(s + 27), dur: 0.5, vol: 0.06, at: i * 0.06, pan, rev: 0.5 }));
   sOsc({ type: 'triangle', f0: hz(15), f1: hz(27), dur: 0.15, vol: 0.08, pan });
@@ -398,17 +408,20 @@ function sfxChest(e) {
 }
 
 function sfxUpgrade() {
+  if (!limited('upgrade', 80)) return;
   sOsc({ type: 'triangle', f0: hz(19), dur: 0.16, vol: 0.09, rev: 0.4 });
   sOsc({ type: 'triangle', f0: hz(31), dur: 0.3, vol: 0.09, at: 0.08, rev: 0.4 });
   sOsc({ type: 'sine', f0: hz(43), dur: 0.25, vol: 0.03, at: 0.1, rev: 0.4 });
 }
 
 function sfxWave() {
+  if (!limited('wave', 800)) return;
   sNoise({ dur: 0.6, vol: 0.12, ftype: 'bandpass', f0: 400, f1: 5000, q: 2, swell: true, rev: 0.4 });
   sOsc({ type: 'triangle', f0: hz(12), f1: hz(24), dur: 0.45, vol: 0.08, a: 0.3, rev: 0.3 });
 }
 
 function sfxWin() {
+  if (!limited('win', 2000)) return;
   // high sparkle cascade (musicTick adds the big major chord)
   for (let i = 0; i < 12; i++) {
     const s = [0, 4, 7, 11, 12, 16][i % 6] + 24 + Math.floor(i / 6) * 12;
@@ -417,9 +430,117 @@ function sfxWin() {
 }
 
 function sfxOver() {
+  if (!limited('over', 2000)) return;
   [7, 3, 0, -5].forEach((s, i) => sOsc({ type: 'sawtooth', f0: hz(s + 12), f1: hz(s + 11), dur: 0.5, vol: 0.07, at: i * 0.2, lp: 1500, lp1: 300, rev: 0.4 }));
   sOsc({ type: 'sine', f0: 90, f1: 30, dur: 1.4, vol: 0.25, at: 0.6 });
   sNoise({ dur: 1.4, vol: 0.08, ftype: 'lowpass', f0: 1500, f1: 80, at: 0.5, rev: 0.4 });
+}
+
+function sfxDeflect(e) {
+  if (!limited('deflect', 70) || !room(2)) return;
+  const pan = panX(e); const f = e.boss ? rnd(520, 600) : rnd(1300, 1500);
+  // dull clank off a shield: detuned squares through a resonant band + a short scrape
+  sOsc({ type: 'square', f0: f, f1: f * 0.8, dur: 0.09, vol: 0.05, lp: 2600, lp1: 700, q: 5, pan });
+  sNoise({ dur: 0.06, vol: 0.05, ftype: 'bandpass', f0: f * 2, q: 4, pan });
+}
+
+function sfxFuse(e) {
+  if (!limited('fuse', 120) || !room(3)) return;
+  const pan = panX(e);
+  // three rising beeps: a countdown you can hear over the fight
+  for (let i = 0; i < 3; i++) sOsc({ type: 'square', f0: 880 + i * 220, dur: 0.05, vol: 0.035, at: i * 0.12, lp: 3500, pan });
+}
+
+function sfxChain(e) {
+  if (!limited('chain', 80) || !room(3)) return;
+  const pts = Array.isArray(e.pts) ? e.pts : [];
+  const x = pts.length ? pts[pts.length - 1][0] : 240;
+  const pan = panX({ x });
+  // electric arc: buzzy saw with a fast warble + a crackle
+  sOsc({ type: 'sawtooth', f0: 2400, f1: 300, dur: 0.14, vol: 0.05, lp: 6000, lp1: 1200, q: 3, pan, detune: 30 });
+  sNoise({ dur: 0.12, vol: 0.07, ftype: 'bandpass', f0: 5000, f1: 1800, q: 3, pan });
+}
+
+function sfxBoomer(e) {
+  if (!limited('boomer', 90) || !room(1)) return;
+  sOsc({ type: 'triangle', f0: 300, f1: 900, dur: 0.18, vol: 0.05, lp: 2400, pan: panX(e), curve: 'lin' });
+}
+
+function sfxNova(e) {
+  if (!limited('nova', 150) || !room(3)) return;
+  const pan = panX(e) * 0.6;
+  // expanding ring: whoosh up through a bandpass + a soft sub push
+  sNoise({ dur: 0.35, vol: 0.12, ftype: 'bandpass', f0: 300, f1: 4000, q: 1.6, pan, rev: 0.3 });
+  sOsc({ type: 'sine', f0: 70, f1: 140, dur: 0.25, vol: 0.18, pan });
+  sOsc({ type: 'triangle', f0: hz(24), f1: hz(31), dur: 0.25, vol: 0.04, pan, rev: 0.3 });
+}
+
+function sfxZap(e) {
+  if (!limited('zap', 110) || !room(2)) return;
+  const pan = panX(e);
+  sOsc({ type: 'square', f0: 1600, f1: 220, dur: 0.12, vol: 0.05, lp: 5000, lp1: 900, q: 4, pan });
+  sNoise({ dur: 0.08, vol: 0.06, ftype: 'highpass', f0: 3500, pan });
+}
+
+function sfxHeal(e) {
+  if (!limited('heal', 200)) return;
+  const pan = panX(e) * 0.5;
+  [0, 4, 7, 12].forEach((s, i) => sOsc({ type: 'sine', f0: hz(s + 24), dur: 0.35, vol: 0.06, at: i * 0.06, pan, rev: 0.45 }));
+}
+
+function sfxShield(e) {
+  if (!limited('shield', 150)) return;
+  // aegis ate a hit: glassy shatter instead of the hurt thump
+  const pan = panX(e) * 0.5;
+  sOsc({ type: 'sine', f0: 2100, f1: 1400, dur: 0.3, vol: 0.08, pan, rev: 0.5 });
+  sOsc({ type: 'sine', f0: 2100 * 1.37, f1: 1500, dur: 0.22, vol: 0.05, pan });
+  sNoise({ dur: 0.25, vol: 0.1, ftype: 'highpass', f0: 3000, f1: 6000, pan, rev: 0.3 });
+  sOsc({ type: 'sine', f0: 110, f1: 60, dur: 0.18, vol: 0.14 });
+}
+
+function sfxShieldUp() {
+  if (!limited('shieldup', 300)) return;
+  sOsc({ type: 'triangle', f0: hz(19), f1: hz(31), dur: 0.22, vol: 0.05, a: 0.06, rev: 0.4, curve: 'lin' });
+  sOsc({ type: 'sine', f0: hz(31), dur: 0.3, vol: 0.035, at: 0.18, rev: 0.4 });
+}
+
+function sfxRevive(e) {
+  if (!limited('revive', 1000)) return;
+  const pan = panX(e) * 0.5;
+  // phoenix: a rising saw choir and a bright burst
+  [0, 7, 12, 16, 19].forEach((s, i) => sOsc({ type: 'sawtooth', f0: hz(s), f1: hz(s + 12), dur: 0.9, vol: 0.035, a: 0.05, lp: 800, lp1: 5000, q: 1.2, detune: i % 2 ? 7 : -7, pan, rev: 0.6 }));
+  sNoise({ dur: 0.9, vol: 0.1, ftype: 'bandpass', f0: 500, f1: 7000, q: 1.2, swell: true, rev: 0.5 });
+  sOsc({ type: 'sine', f0: 60, f1: 120, dur: 0.5, vol: 0.2, at: 0.8 });
+}
+
+function sfxPhase(e) {
+  if (!limited('phase', 800)) return;
+  // boss changes phase: a heavy downward slam and a crash
+  const pan = panX(e) * 0.5;
+  sOsc({ type: 'sine', f0: 110, f1: 30, dur: 0.9, vol: 0.4, a: 0.002 });
+  sOsc({ type: 'sawtooth', f0: hz(-12), f1: hz(-24), dur: 0.8, vol: 0.1, lp: 2000, lp1: 150, dest: N.hurtShaper, pan });
+  sNoise({ dur: 1.0, vol: 0.2, ftype: 'lowpass', f0: 7000, f1: 200, pan, rev: 0.6 });
+}
+
+function sfxSummon(e) {
+  if (!limited('summon', 250) || !room(2)) return;
+  const pan = panX(e);
+  sOsc({ type: 'sawtooth', f0: hz(-5), f1: hz(7), dur: 0.4, vol: 0.05, a: 0.15, lp: 500, lp1: 2500, q: 6, pan, rev: 0.4 });
+  sOsc({ type: 'sawtooth', f0: hz(-4), f1: hz(8), dur: 0.4, vol: 0.04, a: 0.15, lp: 500, lp1: 2500, q: 6, pan });
+}
+
+function sfxFormation(e) {
+  if (!limited('formation', 400) || !room(2)) return;
+  const side = e.side === 'left' ? -0.7 : e.side === 'right' ? 0.7 : 0;
+  // a low warning swell from where they come in
+  sNoise({ dur: 0.5, vol: 0.07, ftype: 'bandpass', f0: 200, f1: 1200, q: 3, pan: side, swell: true });
+  sOsc({ type: 'square', f0: hz(-5), dur: 0.2, vol: 0.03, at: 0.35, lp: 900, pan: side });
+}
+
+function sfxBreather(e) {
+  if (!limited('breather', 1000)) return;
+  // the arena exhales: a soft falling air sweep
+  sNoise({ dur: 1.2, vol: 0.05, ftype: 'lowpass', f0: 3000, f1: 300, rev: 0.5 });
 }
 
 const SFX = {
@@ -427,6 +548,9 @@ const SFX = {
   level: sfxLevel, shard: sfxShard, boss: sfxBossArrive, enrage: sfxEnrage, explode: sfxExplode,
   laser: sfxLaser, split: sfxSplit, elite: sfxElite, evolve: sfxEvolve, chest: sfxChest,
   upgrade: sfxUpgrade, wave: sfxWave, win: sfxWin, over: sfxOver,
+  deflect: sfxDeflect, fuse: sfxFuse, chain: sfxChain, boomer: sfxBoomer, nova: sfxNova, zap: sfxZap,
+  heal: sfxHeal, shield: sfxShield, shieldup: sfxShieldUp, revive: sfxRevive, phase: sfxPhase,
+  summon: sfxSummon, formation: sfxFormation, breather: sfxBreather,
   aim: (e) => { if (limited('aim', 160) && room(2)) sOsc({ type: 'sawtooth', f0: 110, f1: 330, dur: 0.5, vol: 0.05, a: 0.35, lp: 600, lp1: 3000, q: 6, pan: panX(e) }); },
   shot: (e) => { if (limited('shot', 70) && room(1)) { const f = rnd(560, 680); sOsc({ type: 'sine', f0: f, f1: f * 0.5, dur: 0.1, vol: 0.05, pan: panX(e) }); } },
   ring: (e) => { if (!limited('ring', 120)) return; sOsc({ type: 'sawtooth', f0: 90, f1: 180, dur: 0.4, vol: 0.09, lp: 600, lp1: 2400, q: 4, pan: panX(e) }); sNoise({ dur: 0.4, vol: 0.08, ftype: 'bandpass', f0: 600, f1: 3000, q: 2, pan: panX(e) }); },
@@ -722,7 +846,7 @@ function sting(t) {
 function stateFor(game, phase) {
   if (phase === 'title' || !game) return { mode: 'title', level: 0 };
   if (phase === 'over' || game.over) return { mode: game.won ? 'victory' : 'over', level: 0 };
-  if (game.bossSpawned && game.boss && !game.won) return { mode: 'boss', level: game.boss.angry ? 2 : 1 };
+  if (game.bossSpawned && game.boss && !game.boss.dead && !game.won) return { mode: 'boss', level: game.boss.angry ? 3 : clamp(Number(game.boss.phase) || 1, 1, 3) };
   return { mode: 'play', level: clamp(Number(game.wave) || 1, 1, 5) };
 }
 

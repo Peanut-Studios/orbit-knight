@@ -1,7 +1,7 @@
 // The in-game HUD: top bar (hearts, wave timeline, kills, level), and the overlays on the
 // stage corners (orbit dial, build, streak meter, boss bar). Also tracks run stats
 // the rules do not keep: kill streak and damage dealt.
-import { ARENA, RULES } from './data.js';
+import { ARENA, RULES, BOSS } from './data.js';
 import { $, fmtTime, replay, heartSvg, slotHtml } from './ui.js';
 
 const TAU = Math.PI * 2;
@@ -37,6 +37,8 @@ export function tickRun(dt) {
 export function initHud() {
   const track = $('tlTrack');
   const waves = Math.floor(RULES.bossAt / RULES.waveLen);
+  // Boss bar: a notch where each later phase starts.
+  $('bossBarIn').insertAdjacentHTML('beforeend', BOSS.phases.slice(1).map((f) => `<span class="notch" style="left:${f * 100}%"></span>`).join(''));
   for (let i = 1; i < waves; i++) {
     const t = document.createElement('span');
     t.className = 'tl-tick'; t.style.left = `${((i * RULES.waveLen) / RULES.bossAt) * 100}%`;
@@ -47,6 +49,15 @@ export function initHud() {
 
 function renderHearts(g) {
   const box = $('hearts');
+  if (g.maxHearts > 10) { // a huge pool (debug or future upgrades): one heart and a count
+    if (seen.hearts !== g.hearts || seen.max !== g.maxHearts) {
+      if (seen.max <= 10) box.innerHTML = `<span class="ht on">${heartSvg()}</span><b class="hn"></b>`;
+      box.querySelector('.hn').textContent = `${g.hearts}/${g.maxHearts}`;
+      if (seen.hearts > g.hearts) { replay(box.firstChild, 'lost'); replay($('vignette'), 'hit'); }
+      seen.max = g.maxHearts; seen.hearts = g.hearts;
+    }
+    return;
+  }
   if (seen.max !== g.maxHearts) {
     box.innerHTML = Array.from({ length: g.maxHearts }, () => `<span class="ht">${heartSvg()}</span>`).join('');
     seen.max = g.maxHearts; seen.hearts = -1;
@@ -103,19 +114,25 @@ function renderOrbit(g) {
   $('stReach').textContent = `${Math.round(s.rWide)}`;
 }
 
+const ROMAN = ['I', 'II', 'III', 'IV'];
 function renderBoss(g) {
   const b = g.boss;
   const bar = $('bossbar');
   bar.classList.toggle('on', !!b);
   if (!b) return;
   const f = Math.max(0, b.hp / b.maxHp);
-  seen.bossLag = Math.max(f, seen.bossLag - 0.004);
-  if (seen.bossLag > 1) seen.bossLag = 1;
+  seen.bossLag = Math.min(1, Math.max(f, seen.bossLag - 0.004));
   $('bossHp').style.width = `${f * 100}%`;
   $('bossLag').style.width = `${seen.bossLag * 100}%`;
-  const angry = !!b.angry || f < 0.5;
+  const ph = b.phase || (f > BOSS.phases[1] ? 1 : f > BOSS.phases[2] ? 2 : 3);
+  const angry = !!b.angry || ph >= 3;
+  const shielded = (b.shield || 0) > 0;
   bar.classList.toggle('angry', angry);
-  $('bossPhase').textContent = angry ? 'PHASE II · ENRAGED' : 'PHASE I';
+  bar.classList.toggle('shielded', shielded);
+  const el = $('bossPhase');
+  el.textContent = shielded ? 'SHIELDED' : `PHASE ${ROMAN[ph - 1] || ph}${angry ? ' · ENRAGED' : ''}`;
+  el.classList.toggle('sh', shielded);
+  bar.querySelectorAll('.notch').forEach((n, i) => n.classList.toggle('past', ph >= i + 2));
 }
 
 function renderCombo() {

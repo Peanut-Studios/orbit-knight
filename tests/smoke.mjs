@@ -26,9 +26,17 @@ try {
   await page.waitForSelector('body[data-ready="1"]', { timeout: 15000 });
   await page.waitForTimeout(600);
   await page.screenshot({ path: `${OUT}/1-title.png` });
+  // big screen title, then back to the itch.io-sized viewport
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${OUT}/1-title-1080.png` });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.waitForTimeout(300);
   await page.evaluate(async () => { const m = await import('./js/bot.js'); window.__bot = new m.Bot({ seed: 3 }); });
   await page.click('[data-act="start"]');
   const box = await page.locator('#stageWrap').boundingBox();
+  check(box.width >= 900 && Math.abs(box.width / box.height - 16 / 9) < 0.02, `the stage is large and 16:9 at 1280x720 (${Math.round(box.width)}x${Math.round(box.height)})`);
+  let paused = false;
   let held = false; let picks = 0; let wideFrames = 0; let frames = 0;
   const shots = { play: false, pick: false, boss: false, late: false };
   const t0 = Date.now();
@@ -43,7 +51,7 @@ try {
     if (s.phase === 'pick') {
       if (held) { await page.mouse.up(); held = false; }
       if (!shots.pick) { await page.waitForTimeout(350); await page.screenshot({ path: `${OUT}/3-pick.png` }); shots.pick = true; }
-      await page.click(`[data-pick="${s.pick}"]`);
+      await page.click(`[data-pick="${s.pick}"].armed`); // waits out the click guard
       picks += 1;
       continue;
     }
@@ -51,6 +59,24 @@ try {
       await page.mouse.move(box.x + (s.act.tx / 480) * box.width, box.y + (s.act.ty / 270) * box.height);
       if (s.act.wide && !held) { await page.mouse.down(); held = true; }
       if (!s.act.wide && held) { await page.mouse.up(); held = false; }
+    }
+    if (!paused && s.t > 6) {
+      // Escape opens the pause menu, the run stands still, resume continues it
+      paused = true;
+      if (held) { await page.mouse.up(); held = false; }
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(400);
+      const p0 = await page.evaluate(() => ({ phase: window.__pw.state.phase, t: window.__pw.state.game.elapsed }));
+      check(p0.phase === 'pause' && await page.isVisible('#modal.on [data-act="resume"]'), 'Escape opens the pause menu');
+      await page.screenshot({ path: `${OUT}/2-pause.png` });
+      await page.waitForTimeout(300);
+      const p1 = await page.evaluate(() => window.__pw.state.game.elapsed);
+      check(p1 === p0.t, 'the run stands still while paused');
+      await page.click('#modal.on [data-act="resume"]');
+      await page.waitForTimeout(400);
+      const p2 = await page.evaluate(() => ({ phase: window.__pw.state.phase, t: window.__pw.state.game.elapsed }));
+      check((p2.phase === 'play' || p2.phase === 'pick' || p2.phase === 'over') && p2.t > p1, 'resume continues the run');
+      continue;
     }
     frames += 1; if (s.wideNow) wideFrames += 1;
     if (!shots.play && s.t > 25 && s.enemies > 8) { await page.screenshot({ path: `${OUT}/2-play.png` }); shots.play = true; }

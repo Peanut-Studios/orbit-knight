@@ -100,7 +100,7 @@ export function endModal(g, run, fresh) {
   const won = g.won;
   const title = won ? '<h1 class="end win" data-t="PRISM BROKEN">PRISM BROKEN</h1>' : '<h1 class="end lose" data-t="KNIGHT DOWN">KNIGHT DOWN</h1>';
   const line = won ? 'The swarm scatters. The grid is yours.' : g.bossSpawned ? 'The Prism held. So close.' : g.elapsed > RULES.bossAt * 0.6 ? `The Prism was ${fmtTime(RULES.bossAt - g.elapsed)} away.` : 'The swarm got through.';
-  const nb = (k) => (fresh[k] ? '<em class="nb">NEW BEST</em>' : '');
+  const nb = (k) => (fresh[k] && records.runs > 1 ? '<em class="nb">NEW BEST</em>' : ''); // no badges on the very first run
   const stat = (lbl, val, cls, k, fmt = '') => `<div class="${cls}"><span>${lbl}</span><b data-count="${val}" data-fmt="${fmt}">${fmt === 't' ? fmtTime(0) : '0'}</b>${nb(k)}</div>`;
   const ids = Object.keys(g.owned);
   modal(`<div class="tag">${won ? 'VICTORY' : 'RUN OVER'}</div>${title}<p class="sub">${line}</p>

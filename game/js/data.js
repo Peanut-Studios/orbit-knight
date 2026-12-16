@@ -20,13 +20,13 @@ export const RULES = {
   kbTight: 110, // knockback at tight
   kbWide: 40,
   hitCd: 0.22, // an enemy can be hit again after this
-  pickup: 22, // shard magnet radius
-  xpFirst: 5,
-  xpGrow: 4, // each level needs this much more
+  pickup: 28, // shard magnet radius
+  xpFirst: 4,
+  xpGrow: 5, // each level needs this much more
   bossAt: 150, // seconds
   waveLen: 30,
   maxEnemies: 110,
-  hpGrow: 160, // enemy hp x(1 + t / hpGrow)
+  hpGrow: 80, // enemy hp x(1 + t / hpGrow)
   shieldArc: 1.0, // warden: blades within this angle of its face are deflected (radians)
   elite: { hp: 4, r: 1.4, speed: 1.08, xp: 4, chance: 0.025, from: 40 },
 };
@@ -36,35 +36,35 @@ export const RULES = {
 // Every kind faces its target or its movement (e.face).
 export const ENEMIES = {
   drone: { name: 'Drone', hp: 22, speed: 34, r: 6, xp: 1, color: 'pink', from: 0, w: 5 },
-  dart: { name: 'Dart', hp: 10, speed: 72, r: 4, xp: 1, color: 'yellow', from: 18, w: 3 },
-  mote: { name: 'Mote', hp: 6, speed: 60, r: 3, xp: 1, drop: 0.35, color: 'lime', from: 8, w: 1.1, pack: 4 },
+  dart: { name: 'Dart', hp: 10, speed: 62, r: 4, xp: 1, color: 'yellow', from: 18, w: 3 },
+  mote: { name: 'Mote', hp: 6, speed: 60, r: 3, xp: 1, drop: 0.5, color: 'lime', from: 8, w: 1.1, pack: 4 },
   splitter: { name: 'Splitter', hp: 40, speed: 30, r: 8, xp: 2, color: 'teal', from: 34, w: 1.3, splits: 3 },
-  splitling: { name: 'Splitling', hp: 10, speed: 64, r: 4, xp: 1, drop: 0.5, color: 'teal', from: 999, w: 0 },
+  splitling: { name: 'Splitling', hp: 10, speed: 56, r: 4, xp: 1, drop: 0.5, color: 'teal', from: 999, w: 0 },
   brute: { name: 'Brute', hp: 80, speed: 26, r: 9, xp: 3, color: 'orange', from: 40, w: 1.3, heavy: 0.6 },
   warden: { name: 'Warden', hp: 55, speed: 30, r: 8, xp: 3, color: 'ice', from: 58, w: 1.2, turn: 2.2, heavy: 0.8 },
   ram: { name: 'Ram', hp: 45, speed: 30, r: 7, xp: 2, color: 'red', from: 62, w: 1.3, dash: 190 },
   bomber: { name: 'Bomber', hp: 24, speed: 40, r: 6, xp: 2, color: 'coral', from: 70, w: 1.2, fuse: 0.95, blast: 30, near: 30 },
   spitter: { name: 'Spitter', hp: 32, speed: 40, r: 6, xp: 2, color: 'green', from: 85, w: 1.2, keep: 90, fire: 2.6 },
   sniper: { name: 'Sniper', hp: 28, speed: 36, r: 6, xp: 3, color: 'azure', from: 96, w: 0.9, keep: 150, aim: 1.05, track: 0.62, cool: 3.4 },
-  prism: { name: 'The Prism', hp: 900, speed: 16, r: 20, xp: 0, color: 'violet', boss: true },
+  prism: { name: 'The Prism', hp: 6500, speed: 22, r: 20, xp: 0, color: 'violet', boss: true },
 };
 
 // Trickle spawn budget: enemies per second at a given time (before the boss).
-export const spawnRate = (t) => 0.62 + t * 0.0135;
+export const spawnRate = (t) => 0.5 + t * 0.006 + t * t * 0.00008;
 
 // The wave director: authored pattern events layered over the trickle.
 // do: ring (n around the knight, closing in), line (a sweep across from a side),
 // pack (a tight group from one edge point), elite (one glowing elite), breather (trickle pauses).
 export const TIMELINE = [
-  { t: 7, do: 'pack', kind: 'mote', n: 6 },
-  { t: 14, do: 'ring', kind: 'drone', n: 8, r: 150 },
+  { t: 7, do: 'pack', kind: 'mote', n: 5 },
+  { t: 14, do: 'ring', kind: 'drone', n: 6, r: 150 },
   { t: 22, do: 'line', kind: 'dart', n: 6, side: 'left' },
   { t: 27, do: 'breather', dur: 3 },
   { t: 32, do: 'pack', kind: 'mote', n: 10 },
   { t: 37, do: 'ring', kind: 'splitter', n: 4, r: 160 },
-  { t: 44, do: 'ring', kind: 'drone', n: 12, r: 150 },
+  { t: 44, do: 'ring', kind: 'drone', n: 8, r: 150 },
   { t: 48, do: 'elite', kind: 'brute' },
-  { t: 52, do: 'line', kind: 'dart', n: 8, side: 'right' },
+  { t: 53, do: 'line', kind: 'dart', n: 6, side: 'right' },
   { t: 57, do: 'breather', dur: 3 },
   { t: 61, do: 'ring', kind: 'warden', n: 4, r: 160 },
   { t: 66, do: 'pack', kind: 'mote', n: 12 },
@@ -90,14 +90,21 @@ export const TIMELINE = [
 // The Prism: three phases by hp, each a cycle of attacks.
 export const BOSS = {
   phases: [1, 0.66, 0.33], // phase n starts below this hp fraction
-  gap: [2.3, 1.9, 1.5], // seconds between attacks
+  gap: [1.6, 1.3, 1.0], // seconds between attacks
   cycle: [
     ['ring', 'spokes', 'fan', 'summon', 'ring', 'spokes'],
     ['spokes', 'fan', 'ring', 'summon', 'spokes', 'shatter'],
     ['spokes', 'shatter', 'ring', 'fan', 'summon', 'spokes', 'ring'],
   ],
-  spokes: [{ n: 3, spin: 0.42 }, { n: 4, spin: 0.5 }, { n: 5, spin: 0.55 }],
-  ringN: [12, 14, 18],
+  spokes: [{ n: 3, spin: 0.6 }, { n: 4, spin: 0.72 }, { n: 5, spin: 0.85 }],
+  ringN: [16, 20, 24],
+  ringLayers: [1, 2, 2],
+  ringSpeed: 120, // second ring layer (phase 3) is a bit faster
+  fanSpeed: 190,
+  // what it calls in with 'summon', per phase
+  summon: [['drone', 'drone', 'drone', 'dart', 'dart'], ['mote', 'mote', 'mote', 'mote', 'mote', 'splitter', 'dart', 'dart'], ['bomber', 'bomber', 'warden', 'dart', 'dart', 'mote', 'mote', 'mote']],
+  trickle: [0.9, 1.2, 1.5], // enemies per second from the edges during the fight, per phase
+  trickleKinds: ['drone', 'dart', 'mote', 'dart', 'splitter'],
   shield: 1.4, // invulnerable seconds when a new phase starts
   laserWarn: 1.0,
   laserFire: 2.0,
