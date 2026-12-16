@@ -51,7 +51,7 @@ jobs:
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
           ITCH_USER: ${{ vars.ITCH_USER || 'mibingy' }}
-          ITCH_GAME: ${{ vars.ITCH_GAME || github.event.repository.name }}
+          ITCH_GAME: ${{ vars.ITCH_GAME || 'orb-knight' }}
         run: |
           if [ -z "$BUTLER_API_KEY" ]; then echo "No BUTLER_API_KEY secret: skipping the itch.io push"; exit 0; fi
           tools/ship.sh
