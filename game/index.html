@@ -3,37 +3,56 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Slime Smack</title>
-<link rel="icon" href="assets/sprites/slime.png">
+<title>Orbit Knight</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307030f'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23ff4bf0' stroke-width='2'/%3E%3Cpath d='M22 16l-8-5v10z' fill='%2338f6ff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<!-- SAMPLE GAME "Slime Smack". Keep the frame (top bar, stage, side panel, modal, tip, toasts); replace the rest. -->
 <div id="app">
   <header class="topbar">
-    <div class="brand"><img src="assets/sprites/slime.png" alt="" class="px brand-ico"><span>SLIME<br>SMACK</span></div>
+    <div class="brand" id="brand"></div>
     <div class="chips">
-      <div class="chip gold" data-tip="Slimes smacked."><img src="assets/sprites/coin.png" class="px" alt=""><b id="score">0</b></div>
-      <div class="chip hearts" data-tip="A wrong lane or an escape costs a heart."><span id="hearts"></span></div>
-      <div class="chip"><span class="lbl">BEST</span><b id="best">0</b></div>
+      <div class="chip hearts" id="hearts" data-tip="<h4>HEARTS</h4>Touching an enemy or a shot costs one. Lose them all and the run ends."></div>
+      <div class="chip time" data-tip="<h4>TIME</h4>The Prism arrives at <em>2:30</em>."><span class="lbl">TIME</span><b id="time">0:00</b></div>
+      <div class="chip kills" data-tip="<h4>KILLS</h4>Your score."><span class="lbl">KILLS</span><b id="kills">0</b></div>
+      <div class="chip lvl" data-tip="<h4>LEVEL</h4>Collect shards to level up and pick an upgrade."><span class="lbl">LV</span><b id="level">1</b><div class="xpbar"><i id="xp"></i></div></div>
+      <div class="chip best" data-tip="<h4>BEST</h4>Most kills in one run."><span class="lbl">BEST</span><b id="best">0</b></div>
+      <button class="iconbtn" id="mute" data-act="mute" data-tip="Sound on / off (M)"></button>
     </div>
   </header>
   <main class="layout">
     <section class="col-left">
       <div class="panel stage-panel">
         <div class="stage-wrap" id="stageWrap">
-          <canvas id="scene" width="320" height="180"></canvas>
+          <canvas id="scene"></canvas>
+          <div class="bossbar" id="bossbar"><div class="nm">THE PRISM</div><div class="bar"><i id="bossHp"></i></div></div>
           <div class="banner" id="banner"></div>
           <div class="floaters" id="floaters"></div>
+          <div class="holdhint" id="holdhint">HOLD TO SWING WIDE</div>
         </div>
       </div>
-      <div class="panel"><div class="lanes" id="lanes"></div></div>
     </section>
     <section class="col-right">
+      <div class="panel">
+        <div class="panel-h"><span>ORBIT</span><small id="orbitState">TIGHT</small></div>
+        <div class="gauge" id="gauge"><i id="gaugeKnob"></i></div>
+        <div class="gauge-l"><span>TIGHT · GUARD</span><span>WIDE · STRIKE</span></div>
+        <div class="statrow">
+          <div data-tip="<h4>DAMAGE</h4>Per blade hit, right now. Wide hits up to 3x harder.">DMG<b id="stDmg">6</b></div>
+          <div data-tip="<h4>BLADES</h4>Blades in your orbit.">BLADES<b id="stBlades">2</b></div>
+          <div data-tip="<h4>REACH</h4>How far a wide swing reaches.">REACH<b id="stReach">46</b></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-h"><span>BUILD</span><small id="wave">WAVE 1</small></div>
+        <div class="build" id="build"></div>
+      </div>
       <div class="panel side">
         <div class="panel-h"><span>HOW TO PLAY</span></div>
-        <p>A slime pops out of a hole. <em>Smack its lane</em> before it escapes.</p>
-        <p>Keys <em>1-5</em> or click. Wrong lane or an escape costs a heart. It gets faster.</p>
+        <p>The knight follows your <em>mouse</em> (or <kbd>WASD</kbd>).</p>
+        <p><em>Hold</em> the button or <kbd>SPACE</kbd> to swing the blades <em>wide</em>: more reach, triple damage.</p>
+        <p><em>Let go</em> to pull them <em>tight</em>: fast spin, big knockback, and they eat enemy shots.</p>
+        <p>Grab shards, level up, and break <em>the Prism</em> at 2:30.</p>
       </div>
     </section>
   </main>
