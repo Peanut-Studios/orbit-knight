@@ -45,7 +45,7 @@ function start() {
   $('floaters').innerHTML = '';
   resetRun();
   closeModal();
-  banner('WAVE 1', '', 'HOLD TO SWING WIDE');
+  banner('WAVE 1', '', 'MOVE TO SWING · TURN HARD TO WHIP');
   renderBuild(state.game);
   renderHud(state.game);
 }
@@ -144,7 +144,7 @@ function frame(now) {
     if (keys.has('KeyW') || keys.has('ArrowUp')) ky -= 1;
     if (keys.has('KeyS') || keys.has('ArrowDown')) ky += 1;
     if (kx || ky) input.tx = null;
-    const inp = { tx: input.tx, ty: input.ty, kx, ky, wide: input.hold || input.key };
+    const inp = { tx: input.tx, ty: input.ty, kx, ky }; // the flail has no attack button
     if (scene.hitStop > 0) acc = 0; // true hit-stop: the rules freeze while the scene holds the frame
     while (acc >= STEP && state.phase === 'play') {
       acc -= STEP;
