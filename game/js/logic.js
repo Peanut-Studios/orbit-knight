@@ -1,6 +1,9 @@
 // The rules of one run. Pure logic: no DOM, runs in Node for the playtest.
-// Orbit Knight: blades orbit the knight. Holding swings them wide (reach, damage),
-// releasing pulls them tight (fast spin, knockback, blocks shots).
+// Orbit Knight: MOMENTUM FLAIL. Each blade hangs on a tether and is swung by the knight's
+// movement (no attack button). Fast blades ("wide", blade.t near 1) hit up to 3x harder;
+// slow blades ("tight", t near 0) still circle as a guard: big knockback, they block shots.
+// orbit.t = mean blade speed 0..1, orbit.r = tether length. blades[i] = {x,y,a,vx,vy,t,h}
+// (a = angle from the knight, h = heading of the blade's motion, t = its speed 0..1).
 //
 // ---------------------------------------------------------------------------
 // CONTRACT FOR THE SCENE AND SOUND (read this before drawing or sounding things)
@@ -74,7 +77,9 @@ export class Game {
     this.stats = { blades: RULES.blades, dmgMul: 1, rWide: RULES.rWide, spinMul: 1, speedMul: 1, pickupMul: 1, guard: 0, xpMul: 1 };
     this.owned = {}; // upgrade id -> count
     this.orbit = { r: RULES.rTight, angle: 0, t: 0 };
-    this.blades = []; // [{x, y, a}] this step, for hits and drawing
+    this.blades = []; // [{x, y, a, vx, vy, t, h}] this step, for hits and drawing
+    this.spinSign = 1;
+    this.bobs = []; // the flail: one bob per blade {x, y, vx, vy}
     this.enemies = [];
     this.shots = [];
     this.shards = [];
@@ -95,6 +100,7 @@ export class Game {
     this.won = false;
     this.nextId = 1;
     this.wasWide = false;
+    this.swingPeak = 0;
     this.cds = { boomer: 0, nova: 0, chain: 0, ember: 0, deflect: 0 };
     this.emberI = 0;
     this.aegis = { on: false, cd: 0, max: 0 };
@@ -110,14 +116,14 @@ export class Game {
   lv(id) { return this.owned[id] || 0; }
   hpScale() { return 1 + this.elapsed / RULES.hpGrow; }
 
-  // input: { tx, ty } point to walk to (or null), { kx, ky } key direction, wide: bool
+  // input: { tx, ty } point to walk to (or null), { kx, ky } key direction. No attack input.
   step(dt, input = {}) {
     this.events = [];
     if (this.paused) return;
     this.elapsed += dt;
     for (const k in this.cds) this.cds[k] = Math.max(0, this.cds[k] - dt);
     this.movePlayer(dt, input);
-    this.moveOrbit(dt, !!input.wide);
+    this.moveOrbit(dt);
     this.spawn(dt);
     this.moveEnemies(dt);
     this.moveShots(dt);
@@ -141,41 +147,94 @@ export class Game {
     } else if (input.tx != null) {
       const dx = input.tx - p.x; const dy = input.ty - p.y;
       const l = Math.hypot(dx, dy);
-      if (l > 2) { const k = sp * Math.min(1, l / 18); vx = (dx / l) * k; vy = (dy / l) * k; }
+      if (l > 2) { const k = sp * Math.min(1, l / 14); vx = (dx / l) * k; vy = (dy / l) * k; }
     }
+    // momentum: the knight eases toward the wanted velocity (the flail feels the weight)
+    const a = 1 - Math.exp(-dt * RULES.accel);
+    vx = p.vx + (vx - p.vx) * a; vy = p.vy + (vy - p.vy) * a;
+    if (Math.hypot(vx, vy) < 0.5) { vx = 0; vy = 0; }
+    p.ax = (vx - p.vx) / dt; p.ay = (vy - p.vy) / dt;
     p.vx = vx; p.vy = vy;
-    if (Math.hypot(vx, vy) > 8) p.face = Math.atan2(vy, vx);
+    if (Math.hypot(vx, vy) > 4) p.face = Math.atan2(vy, vx);
     p.x = clamp(p.x + vx * dt, ARENA.pad, ARENA.w - ARENA.pad);
     p.y = clamp(p.y + vy * dt, ARENA.pad, ARENA.h - ARENA.pad);
   }
 
-  moveOrbit(dt, wide) {
-    const o = this.orbit; const s = this.stats;
-    const target = wide ? s.rWide : RULES.rTight;
-    const d = target - o.r;
-    o.r += Math.sign(d) * Math.min(Math.abs(d), RULES.swing * dt);
-    o.t = clamp((o.r - RULES.rTight) / (s.rWide - RULES.rTight), 0, 1);
-    const spinWide = this.lv('sunwheel') ? RULES.spinTight : RULES.spinWide;
-    o.angle = (o.angle + lerp(RULES.spinTight, spinWide, o.t) * s.spinMul * dt) % TAU;
+  // tether length for a blade swinging at speed t (0..1): slow blades reel in close as a
+  // guard, fast blades fly out to full reach
+  tether(t = 1) { return lerp(RULES.rTight, this.stats.rWide - RULES.tetherShort, t); }
+
+  // The flail: blades are bobs on rigid tethers. Moving drags them; turning whips them.
+  moveOrbit(dt) {
+    const o = this.orbit; const s = this.stats; const p = this.p;
+    const n = s.blades;
+    // idle drive: blades keep circling the knight at a guard speed (Overclock, Sunwheel push harder)
+    const idle = RULES.idleSpin * RULES.rTight * s.spinMul * (this.lv('sunwheel') ? 1.6 : 1);
+    const drag = Math.exp(-dt * RULES.flailDrag);
+    for (const bob of this.bobs) {
+      const x0 = bob.x; const y0 = bob.y;
+      let dx = bob.x - p.x; let dy = bob.y - p.y; let l = Math.hypot(dx, dy) || 1;
+      const tx = (-dy / l) * this.spinSign; const ty = (dx / l) * this.spinSign;
+      // relative velocity to the knight
+      // (a bob keeps its momentum when the knight speeds up or turns: that is the whip)
+      let rvx = bob.vx - p.vx - (p.ax || 0) * dt * RULES.whip; let rvy = bob.vy - p.vy - (p.ay || 0) * dt * RULES.whip;
+      const vt = rvx * tx + rvy * ty;
+      if (vt < idle) { const push = Math.min(idle - vt, RULES.drive * dt); rvx += tx * push; rvy += ty * push; }
+      rvx *= drag; rvy *= drag;
+      bob.x += (p.vx + rvx) * dt; bob.y += (p.vy + rvy) * dt;
+      // the tether: reels out with speed, then holds the blade exactly at its length
+      const sp = Math.hypot(bob.vx, bob.vy);
+      const want = this.tether(clamp((sp - RULES.slowSpeed) / (RULES.fastSpeed - RULES.slowSpeed), 0, 1));
+      bob.len += (want - bob.len) * (1 - Math.exp(-dt * (want > bob.len ? RULES.reelOut : RULES.reelIn)));
+      const len = bob.len;
+      dx = bob.x - p.x; dy = bob.y - p.y; l = Math.hypot(dx, dy) || 1;
+      bob.x = p.x + (dx / l) * len; bob.y = p.y + (dy / l) * len;
+      bob.vx = (bob.x - x0) / dt; bob.vy = (bob.y - y0) / dt;
+    }
+    // blades push apart so they fan out around the knight
+    const minA = Math.min(1.2, (TAU / n) * 0.8);
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const A = this.bobs[i]; const B = this.bobs[j];
+        const ai = Math.atan2(A.y - p.y, A.x - p.x); const aj = Math.atan2(B.y - p.y, B.x - p.x);
+        const d = angDiff(ai, aj);
+        if (Math.abs(d) >= minA) continue;
+        const push = (minA - Math.abs(d)) * 0.5 * Math.sign(d || 1);
+        const na = ai + push; const nb = aj - push;
+        A.x = p.x + Math.cos(na) * A.len; A.y = p.y + Math.sin(na) * A.len;
+        B.x = p.x + Math.cos(nb) * B.len; B.y = p.y + Math.sin(nb) * B.len;
+      }
+    }
     this.placeBlades();
-    if (this.wasWide && !wide && o.t > 0.7) this.release();
-    this.wasWide = wide;
+    const tPrev = o.t;
+    o.r = this.bobs.reduce((m, b) => m + b.len, 0) / Math.max(1, this.bobs.length);
+    o.t = this.blades.length ? this.blades.reduce((m, b) => m + b.t, 0) / this.blades.length : 0;
+    o.angle = this.blades.length ? this.blades[0].a : 0;
+    // the end of a big swing fires the release effects (boomerangs, the nova)
+    if (o.t > this.swingPeak) this.swingPeak = o.t;
+    if (this.swingPeak > 0.75 && o.t < 0.4) { this.swingPeak = 0; this.release(); }
+    if (o.t < 0.2) this.swingPeak = Math.min(this.swingPeak, 0.3);
+    void tPrev;
     // Ember Trail: wide blades drop burning patches
     const ember = this.lv('ember');
-    if (ember && o.t > 0.6 && this.cds.ember <= 0 && this.blades.length) {
-      this.cds.ember = 0.07;
+    if (ember && this.cds.ember <= 0 && this.blades.length) {
       const b = this.blades[this.emberI++ % this.blades.length];
-      this.addFire(b.x, b.y, 1.1 + 0.4 * ember);
+      if (b.t > 0.6) { this.cds.ember = 0.07; this.addFire(b.x, b.y, 1.1 + 0.4 * ember); }
     }
   }
 
   placeBlades() {
-    const n = this.stats.blades; const o = this.orbit;
-    this.blades = [];
-    for (let i = 0; i < n; i++) {
-      const a = o.angle + (i * TAU) / n;
-      this.blades.push({ x: this.p.x + Math.cos(a) * o.r, y: this.p.y + Math.sin(a) * o.r, a });
+    const p = this.p; const n = this.stats.blades; const len = RULES.rTight;
+    // add bobs for new blades, spread around the knight
+    while (this.bobs.length < n) {
+      const a = this.orbit.angle + (this.bobs.length * TAU) / n;
+      this.bobs.push({ x: p.x + Math.cos(a) * len, y: p.y + Math.sin(a) * len, vx: 0, vy: 0, len });
     }
+    this.blades = this.bobs.slice(0, this.stats.blades).map((b) => {
+      const sp = Math.hypot(b.vx, b.vy);
+      const t = clamp((sp - RULES.slowSpeed) / (RULES.fastSpeed - RULES.slowSpeed), 0, 1);
+      return { x: b.x, y: b.y, a: Math.atan2(b.y - p.y, b.x - p.x), vx: b.vx, vy: b.vy, t, h: sp > 1 ? Math.atan2(b.vy, b.vx) : 0 };
+    });
   }
 
   // letting go after a full swing: boomerangs and the nova
@@ -628,7 +687,7 @@ export class Game {
   }
 
   // ---------- the blades ----------
-  bladeR() { return RULES.bladeR * (1 + 0.5 * this.stats.guard * (1 - this.orbit.t)); }
+  bladeR(t = this.orbit.t) { return RULES.bladeR * (1 + 0.5 * this.stats.guard * (1 - t)); }
 
   // a warden's front shield (or the Prism between phases) stops a hit coming from (fx, fy)
   shielded(e, fx, fy) {
@@ -652,37 +711,42 @@ export class Game {
   }
 
   bladeHits() {
-    const o = this.orbit; const t = o.t; const br = this.bladeR(); const s = this.stats;
-    let dmg = RULES.dmg * s.dmgMul * (1 + RULES.wideDmg * t);
-    if (t < 0.35) dmg *= 1 + 0.35 * this.lv('weave');
-    const kb = lerp(RULES.kbTight * (1 + 0.4 * s.guard), RULES.kbWide, t);
-    const mirror = this.lv('mirror') && t < 0.3;
-    for (const sh of this.shots) {
-      if (sh.friendly || sh.life <= 0) continue;
-      for (const b of this.blades) {
+    const s = this.stats;
+    const crit = this.lv('crit'); const arc = this.lv('arc');
+    for (const b of this.blades) {
+      const t = b.t; const br = this.bladeR(t);
+      b.dmg = RULES.dmg * s.dmgMul * (1 + RULES.wideDmg * t) * (t < 0.35 ? 1 + 0.35 * this.lv('weave') : 1);
+      b.kb = lerp(RULES.kbTight * (1 + 0.4 * s.guard), RULES.kbWide, t);
+      b.br = br;
+      const mirror = this.lv('mirror') && t < 0.3;
+      for (const sh of this.shots) {
+        if (sh.friendly || sh.life <= 0) continue;
         if (dist2(sh.x, sh.y, b.x, b.y) >= (br + sh.r + 1) ** 2) continue;
         sh.life = 0;
         this.events.push({ type: 'block', x: sh.x, y: sh.y });
         if (mirror) this.reflect(sh);
-        break;
       }
     }
-    const crit = this.lv('crit'); const arc = this.lv('arc');
     for (const e of this.enemies) {
       if (e.hitCd > 0 || e.dead) continue;
       for (const b of this.blades) {
-        if (dist2(e.x, e.y, b.x, b.y) >= (e.r + br) ** 2) continue;
-        const dx = e.x - this.p.x; const dy = e.y - this.p.y; const l = Math.hypot(dx, dy) || 1;
+        if (dist2(e.x, e.y, b.x, b.y) >= (e.r + b.br) ** 2) continue;
+        const t = b.t; const kb = b.kb;
+        // knockback: away from the knight, bent along the blade's swing when it is fast
+        let dx = e.x - this.p.x; let dy = e.y - this.p.y; const l = Math.hypot(dx, dy) || 1;
+        dx /= l; dy /= l;
+        const sp = Math.hypot(b.vx, b.vy) || 1;
+        dx = lerp(dx, b.vx / sp, t * 0.6); dy = lerp(dy, b.vy / sp, t * 0.6);
         const heavy = this.heavy(e);
         if (this.shielded(e, b.x, b.y)) {
-          e.kx += (dx / l) * kb * heavy * 0.6; e.ky += (dy / l) * kb * heavy * 0.6;
+          e.kx += dx * kb * heavy * 0.6; e.ky += dy * kb * heavy * 0.6;
           this.deflect(e);
           break;
         }
-        let d = dmg; let isCrit = false;
+        let d = b.dmg; let isCrit = false;
         if (crit && t > 0.92 && this.rng.next() < 0.2 * crit) { d *= 2.5; isCrit = true; }
         e.hitCd = RULES.hitCd;
-        e.kx += (dx / l) * kb * heavy; e.ky += (dy / l) * kb * heavy;
+        e.kx += dx * kb * heavy; e.ky += dy * kb * heavy;
         this.events.push({ type: 'hit', x: e.x, y: e.y, dmg: Math.round(d), wide: t > 0.5, kind: e.kind, crit: isCrit, elite: e.elite });
         if (isCrit) this.events.push({ type: 'crit', x: e.x, y: e.y, dmg: Math.round(d) });
         this.damage(e, d, { wide: t > 0.5, crit: isCrit });

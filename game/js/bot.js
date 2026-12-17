@@ -123,8 +123,10 @@ export class Bot {
     this.wait -= dt;
     if (this.wait > 0 && this.last) return this.last;
     this.wait = 0.16 + this.rng.next() * 0.08; // human reaction time
+    this.whipPull = this.whipPull ?? 1.2;
     const p = game.p;
     const rW = game.stats.rWide;
+    const reach = game.stats.rWide;
     const sp = RULES.speed * game.stats.speedMul;
     this.near = game.enemies.filter((e) => !e.dead && Math.abs(e.x - p.x) < 170 && Math.abs(e.y - p.y) < 170);
 
@@ -149,8 +151,10 @@ export class Bot {
       let s = 0;
       let fx = p.x; let fy = p.y;
       for (const tau of HORIZON) {
-        fx = Math.max(ARENA.pad, Math.min(ARENA.w - ARENA.pad, p.x + vx * tau));
-        fy = Math.max(ARENA.pad, Math.min(ARENA.h - ARENA.pad, p.y + vy * tau));
+        // momentum: the knight eases from its current velocity into the new one
+        const m = (1 - Math.exp(-RULES.accel * tau)) / RULES.accel;
+        fx = Math.max(ARENA.pad, Math.min(ARENA.w - ARENA.pad, p.x + vx * tau + (p.vx - vx) * m));
+        fy = Math.max(ARENA.pad, Math.min(ARENA.h - ARENA.pad, p.y + vy * tau + (p.vy - vy) * m));
         s += this.danger(game, fx, fy, tau) * (tau < 0.2 ? 1.4 : 1);
       }
       // pulls (measured at the end of the look-ahead)
@@ -164,6 +168,12 @@ export class Bot {
         s += Math.abs(d - want) * 0.025;
       }
       s += Math.hypot(ARENA.w / 2 - fx, ARENA.h / 2 - fy) * 0.012;
+      // the flail: with prey in reach, sharp turns whip the blades, so reward changing direction
+      if (prey && pd < reach + 30 && i >= 0) {
+        const cur = Math.hypot(p.vx, p.vy);
+        const turn = cur > 10 ? (1 - (vx * p.vx + vy * p.vy) / (sp * cur)) / 2 : 0.5; // 0 same way .. 1 reverse
+        s -= turn * this.whipPull;
+      }
       s += this.rng.next() * 0.05; // a little human wobble
       if (s < bestS) { bestS = s; best = [vx, vy]; }
     }
