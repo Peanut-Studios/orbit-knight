@@ -12,11 +12,20 @@ export const RULES = {
   bladeR: 6, // blade hit radius
   rTight: 17,
   rWide: 46,
-  swing: 170, // how fast the orbit radius changes, units/s
+  accel: 18, // how fast the knight reaches its wanted velocity (momentum)
+  tetherShort: 0, // longest tether = reach (rWide) minus this
+  reelOut: 9, // how fast a fast blade's tether pays out (1/s)
+  reelIn: 3, // how fast a slowing blade reels back in
+  idleSpin: 7, // rad/s at the tight radius: the blades circle on their own (the guard)
+  drive: 420, // how hard the idle drive pushes slow blades, units/s^2
+  whip: 3, // how strongly the knight's turns and stops fling the blades
+  flailDrag: 0.6, // how fast extra swing speed bleeds off
+  slowSpeed: 110, // blade speed (units/s) that counts as a slow guard (t = 0)
+  fastSpeed: 220, // blade speed that counts as a full swing (t = 1)
   spinTight: 8.5, // rad/s
   spinWide: 4.2,
-  dmg: 6, // damage at tight
-  wideDmg: 2, // extra damage at full wide (x3)
+  dmg: 11, // damage at tight
+  wideDmg: 2.5, // extra damage for a blade at full swing (x3.5)
   kbTight: 110, // knockback at tight
   kbWide: 40,
   hitCd: 0.22, // an enemy can be hit again after this
@@ -121,13 +130,13 @@ export const RARITY = {
 export const UPGRADES = {
   blade: { name: 'Extra Blade', desc: 'One more blade in your orbit.', max: 5, icon: 'blade', rarity: 'rare' },
   edge: { name: 'Hot Edge', desc: 'Blades deal +30% damage.', max: 5, icon: 'edge', rarity: 'common' },
-  chain: { name: 'Long Chain', desc: 'Swing wide 9 units further.', max: 3, icon: 'chain', rarity: 'common' },
-  spin: { name: 'Overclock', desc: 'Blades spin 18% faster.', max: 4, icon: 'spin', rarity: 'common' },
+  chain: { name: 'Long Chain', desc: 'Longer tethers: blades reach 9 units further.', max: 3, icon: 'chain', rarity: 'common' },
+  spin: { name: 'Overclock', desc: 'Blades circle 18% faster on their own.', max: 4, icon: 'spin', rarity: 'common' },
   boots: { name: 'Thrusters', desc: 'Move 14% faster.', max: 3, icon: 'boots', rarity: 'common' },
   magnet: { name: 'Lodestone', desc: 'Pull shards from 60% further.', max: 2, icon: 'magnet', rarity: 'common' },
   heart: { name: 'Core Patch', desc: '+1 max heart and heal 2.', max: 3, icon: 'heart', rarity: 'common' },
-  guard: { name: 'Bulwark', desc: 'Tight orbit: blades 50% bigger and knock back 40% harder.', max: 2, icon: 'guard', rarity: 'common' },
-  weave: { name: 'Tight Weave', desc: 'Tight orbit hits deal +35% damage.', max: 3, icon: 'weave', rarity: 'common' },
+  guard: { name: 'Bulwark', desc: 'Slow blades are 50% bigger and knock back 40% harder.', max: 2, icon: 'guard', rarity: 'common' },
+  weave: { name: 'Tight Weave', desc: 'Slow blade hits deal +35% damage.', max: 3, icon: 'weave', rarity: 'common' },
   lens: { name: 'Prism Lens', desc: 'Shards are worth 25% more.', max: 2, icon: 'lens', rarity: 'common' },
   static: { name: 'Static Hull', desc: 'When hit, zap everything near you and stay safe a bit longer.', max: 2, icon: 'static', rarity: 'common' },
   ember: { name: 'Ember Trail', desc: 'Wide blades leave burning trails that scorch enemies.', max: 2, icon: 'ember', rarity: 'rare' },
@@ -135,8 +144,8 @@ export const UPGRADES = {
   mirror: { name: 'Mirror Guard', desc: 'Tight orbit reflects shots back as homing bolts.', max: 2, icon: 'mirror', rarity: 'rare' },
   crit: { name: 'Apex Strike', desc: 'Hits at full swing can crit for 2.5x damage.', max: 2, icon: 'crit', rarity: 'rare' },
   streak: { name: 'Bloodline', desc: 'Kill streaks heal: every 24 kills without a hit heals 1 (16 at level 2).', max: 2, icon: 'streak', rarity: 'rare' },
-  boomer: { name: 'Boomerang', desc: 'Release from full swing: a blade flies out at the nearest enemy and comes back.', max: 2, icon: 'boomer', rarity: 'epic' },
-  nova: { name: 'Pulse Nova', desc: 'Release from full swing: a shockwave hurts and hurls everything in reach.', max: 2, icon: 'nova', rarity: 'epic' },
+  boomer: { name: 'Boomerang', desc: 'The end of a big swing: a blade flies out at the nearest enemy and comes back.', max: 2, icon: 'boomer', rarity: 'epic' },
+  nova: { name: 'Pulse Nova', desc: 'The end of a big swing: a shockwave hurts and hurls everything in reach.', max: 2, icon: 'nova', rarity: 'epic' },
   aegis: { name: 'Aegis', desc: 'A shield that eats one hit, then recharges (22 s, 14 s at level 2).', max: 2, icon: 'aegis', rarity: 'epic' },
   // evolutions
   supernova: { name: 'Supernova', desc: 'EVOLUTION: Pulse Nova recharges twice as fast and leaves a ring of fire.', max: 1, icon: 'supernova', rarity: 'evo', evo: ['nova', 'ember'] },
@@ -144,7 +153,7 @@ export const UPGRADES = {
   prismatic: { name: 'Prismatic Mirror', desc: 'EVOLUTION: reflected shots split in three and tight blades cut through lasers.', max: 1, icon: 'prismatic', rarity: 'evo', evo: ['mirror', 'guard'] },
   twinmoon: { name: 'Twin Moons', desc: 'EVOLUTION: two huge boomerangs fly at once, with a short recharge.', max: 1, icon: 'twinmoon', rarity: 'evo', evo: ['boomer', 'chain'] },
   phoenix: { name: 'Phoenix Core', desc: 'EVOLUTION: once per run, rise again with 3 hearts instead of falling.', max: 1, icon: 'phoenix', rarity: 'evo', evo: ['aegis', 'heart'] },
-  sunwheel: { name: 'Sunwheel', desc: 'EVOLUTION: +2 blades, and swinging wide no longer slows the spin.', max: 1, icon: 'sunwheel', rarity: 'evo', evo: ['blade', 'spin'] },
+  sunwheel: { name: 'Sunwheel', desc: 'EVOLUTION: +2 blades, and they circle 60% faster on their own.', max: 1, icon: 'sunwheel', rarity: 'evo', evo: ['blade', 'spin'] },
 };
 
 // Neon palette for the canvas. The interface uses the matching :root variables.

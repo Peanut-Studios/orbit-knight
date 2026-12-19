@@ -112,7 +112,7 @@ export class Scene {
   resetFx() {
     this.sparks = []; this.frags = []; this.rings = []; this.flares = []; this.pulses = [];
     this.warps = []; this.ghosts = []; this.beams = []; this.timers = []; this.bolts = [];
-    this.orbHist = []; this.unA = 0; this.lastRawA = null;
+    this.orbHist = []; this.unA = 0; this.lastRawA = null; this.bladeHist = [];
     this.birth = new WeakMap();
     this.shake = 0; this.flash = 0; this.flashCol = '#fff0ff'; this.chroma = 0;
     this.hitStop = 0; // seconds: main.js may pause the rules while this is > 0
@@ -725,6 +725,15 @@ export class Scene {
     this.lastRawA = o.angle;
     const h = this.orbHist; const last = h[h.length - 1];
     if (!last || last.a !== this.unA || last.r !== o.r) h.push({ a: this.unA, r: o.r, t: this.t });
+    // the flail: each blade keeps its own short world-space trail
+    if (!game.paused) {
+      game.blades.forEach((b, i) => {
+        const tr = this.bladeHist[i] || (this.bladeHist[i] = []);
+        tr.push({ x: b.x, y: b.y, t: this.t, s: b.t ?? o.t });
+        while (tr.length > 2 && this.t - tr[0].t > 0.16) tr.shift();
+      });
+      this.bladeHist.length = game.blades.length;
+    }
     const span = Math.min(lerp(2.3, 1.7, o.t), (TAU / Math.max(1, game.blades.length)) * 0.92);
     if (!game.paused) while (h.length > 2 && (this.t - h[0].t > 0.6 || this.unA - h[1].a > span)) h.shift();
     // new enemies warp in
@@ -1261,22 +1270,25 @@ export class Scene {
     c.globalAlpha = 0.1 + 0.3 * t; c.lineWidth = 0.6;
     c.beginPath(); c.arc(p.x, p.y, game.stats.rWide, 0, TAU); c.stroke();
     c.setLineDash([]);
+    this.drawTethers(c, game);
     this.drawTrails(c, game, col);
     // blades
     const size = (game.bladeR() / 6) * lerp(1, 1.2, t);
     const blade = [[12, 0], [1, -3.2], [-5, 0], [1, 3.2]];
+    const bladeA = (b) => (b.vx || b.vy ? b.h : b.a + lerp(0.5, 0.25, t)); // blades point where they fly
     for (const b of game.blades) {
-      this.dot(col, b.x, b.y, 10 * size, 0.3);
-      const a = b.a + lerp(0.5, 0.25, t);
+      const bc = mixHex(NEON.cyan, NEON.magenta, b.t ?? t);
+      this.dot(bc, b.x, b.y, 10 * size, 0.3);
+      const a = bladeA(b);
       const cs = Math.cos(a) * this.k; const sn = Math.sin(a) * this.k;
       c.setTransform(cs, sn, -sn, cs, b.x * this.k + this.ox, b.y * this.k + this.oy);
       polyPath(c, blade, size);
-      neon(c, col, 1, 0.25, 1);
+      neon(c, bc, 1, 0.25, 1);
       c.strokeStyle = '#ffffff'; c.globalAlpha = 1; c.lineWidth = 0.8;
       c.beginPath(); c.moveTo(-3 * size, 0); c.lineTo(10 * size, 0); c.stroke();
     }
     for (const b of game.blades) {
-      const a = b.a + lerp(0.5, 0.25, t);
+      const a = bladeA(b);
       this.dot('#ffffff', b.x + Math.cos(a) * 10 * size, b.y + Math.sin(a) * 10 * size, 4, 0.9);
     }
     this.world();
@@ -1286,54 +1298,49 @@ export class Scene {
   // Ribbons drawn around the knight's current position, from the orbit history,
   // so they always read as clean arcs even while the knight moves.
   drawTrails(c, game, col) {
-    const h = this.orbHist; if (h.length < 2) return;
-    const p = game.p; const n = game.blades.length; const t = game.orbit.t;
-    const head = h[h.length - 1].a; let tail = h[0].a;
-    let span = head - tail; if (span < 0.04) return;
-    if (span > TAU * 0.9) { tail = head - TAU * 0.9; span = TAU * 0.9; }
-    // densified samples tail -> head
-    const pts = [];
-    const SUB = 4;
-    for (let j = 0; j < h.length - 1; j++) {
-      for (let s = 0; s < SUB; s++) {
-        const u = s / SUB; const a = lerp(h[j].a, h[j + 1].a, u);
-        if (a < tail) continue;
-        pts.push([a, lerp(h[j].r, h[j + 1].r, u)]);
-      }
-    }
-    pts.push([head, h[h.length - 1].r]);
-    if (pts.length < 2) return;
-    const W = lerp(2.2, 7, t) * (game.bladeR() / 6);
-    const stop = Math.min(0.999, span / TAU);
+    // tapered ribbons behind each blade, brighter and wider the faster it swings
     this.world();
-    for (let i = 0; i < n; i++) {
-      const off = (i * TAU) / n;
-      const g = c.createConicGradient(tail + off, p.x, p.y);
-      g.addColorStop(0, rgba(col, 0)); g.addColorStop(stop * 0.5, rgba(col, 0.1 + 0.12 * t)); g.addColorStop(stop * 0.85, rgba(col, 0.35 + 0.2 * t)); g.addColorStop(stop, rgba(col, 0.75));
-      g.addColorStop(Math.min(1, stop + 0.001), rgba(col, 0));
+    const W0 = game.bladeR() / 6;
+    game.blades.forEach((bl, i) => {
+      const tr = this.bladeHist[i]; if (!tr || tr.length < 3) return;
+      const n = tr.length; const sp = bl.t ?? game.orbit.t;
+      if (sp < 0.08) return;
+      const bc = mixHex(NEON.cyan, NEON.magenta, sp);
+      const W = (1.5 + 6 * sp) * W0;
+      const left = []; const right = [];
+      for (let q = 0; q < n; q++) {
+        const a = tr[Math.max(0, q - 1)]; const b = tr[Math.min(n - 1, q + 1)];
+        let dx = b.x - a.x; let dy = b.y - a.y; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+        const u = q / (n - 1); const w = W * u ** 1.4;
+        left.push([tr[q].x - dy * w, tr[q].y + dx * w]); right.push([tr[q].x + dy * w, tr[q].y - dx * w]);
+      }
       c.beginPath();
-      for (let q = 0; q < pts.length; q++) {
-        const [a, r] = pts[q]; const u = (a - tail) / span; const w = W * u ** 1.3;
-        const x = p.x + Math.cos(a + off) * (r + w * 0.4); const y = p.y + Math.sin(a + off) * (r + w * 0.4);
-        if (q) c.lineTo(x, y); else c.moveTo(x, y);
-      }
-      for (let q = pts.length - 1; q >= 0; q--) {
-        const [a, r] = pts[q]; const u = (a - tail) / span; const w = W * u ** 1.3;
-        c.lineTo(p.x + Math.cos(a + off) * (r - w), p.y + Math.sin(a + off) * (r - w));
-      }
+      left.forEach(([x, y], q) => (q ? c.lineTo(x, y) : c.moveTo(x, y)));
+      for (let q = n - 1; q >= 0; q--) c.lineTo(right[q][0], right[q][1]);
       c.closePath();
+      const g = c.createLinearGradient(tr[0].x, tr[0].y, tr[n - 1].x, tr[n - 1].y);
+      g.addColorStop(0, rgba(bc, 0)); g.addColorStop(0.6, rgba(bc, 0.25 + 0.25 * sp)); g.addColorStop(1, rgba(bc, 0.8));
       c.fillStyle = g; c.globalAlpha = 1; c.fill();
-      // bright edge line on the outside of the slash (head part only)
       c.beginPath();
-      const q0 = Math.floor(pts.length * 0.45);
-      for (let q = q0; q < pts.length; q++) {
-        const [a, r] = pts[q]; const u = (a - tail) / span; const w = W * u ** 1.3;
-        const x = p.x + Math.cos(a + off) * (r + w * 0.4); const y = p.y + Math.sin(a + off) * (r + w * 0.4);
-        if (q > q0) c.lineTo(x, y); else c.moveTo(x, y);
-      }
-      c.strokeStyle = '#ffffff'; c.globalAlpha = 0.75; c.lineWidth = 0.5 + 0.4 * t; c.stroke();
-      c.globalAlpha = 1;
+      for (let q = Math.floor(n * 0.4); q < n; q++) { const { x, y } = tr[q]; if (q > Math.floor(n * 0.4)) c.lineTo(x, y); else c.moveTo(x, y); }
+      c.strokeStyle = '#ffffff'; c.globalAlpha = 0.5 + 0.4 * sp; c.lineWidth = 0.5 + 0.5 * sp; c.stroke();
+    });
+    c.globalAlpha = 1;
+    void col;
+  }
+
+  // the tethers: thin glowing chains from the knight to each blade
+  drawTethers(c, game) {
+    const p = game.p;
+    this.world();
+    for (const b of game.blades) {
+      const sp = b.t ?? game.orbit.t;
+      const bc = mixHex(NEON.cyan, NEON.magenta, sp);
+      c.strokeStyle = bc; c.lineWidth = 0.7 + 0.5 * sp; c.globalAlpha = 0.25 + 0.35 * sp;
+      c.setLineDash([2, 2.5]); c.lineDashOffset = -this.t * 40;
+      c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(b.x, b.y); c.stroke();
     }
+    c.setLineDash([]); c.globalAlpha = 1;
   }
 
   drawKnight(c, game) {

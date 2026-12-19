@@ -1,5 +1,5 @@
 // Browser smoke test: serves the game, lets the playtest bot play a whole run with the
-// real mouse (move to steer, hold the button to swing wide, click upgrade cards),
+// real mouse (move to steer: the flail swings from the knight's movement; click upgrade cards),
 // fails on any script error, and saves screenshots.
 // Run: node tests/smoke.mjs [dir]   (dir defaults to game/; verify.sh passes build/web)
 import fs from 'node:fs';
@@ -40,7 +40,7 @@ try {
   let held = false; let picks = 0; let wideFrames = 0; let frames = 0;
   const shots = { play: false, pick: false, boss: false, late: false };
   const t0 = Date.now();
-  while (Date.now() - t0 < 240000) {
+  while (Date.now() - t0 < 480000) {
     const s = await page.evaluate(() => {
       const st = window.__pw.state; const g = st.game;
       const act = st.phase === 'play' ? window.__bot.decide(g, 0.1) : null;
@@ -57,8 +57,6 @@ try {
     }
     if (s.act) {
       await page.mouse.move(box.x + (s.act.tx / 480) * box.width, box.y + (s.act.ty / 270) * box.height);
-      if (s.act.wide && !held) { await page.mouse.down(); held = true; }
-      if (!s.act.wide && held) { await page.mouse.up(); held = false; }
     }
     if (!paused && s.t > 6) {
       // Escape opens the pause menu, the run stands still, resume continues it
@@ -92,7 +90,7 @@ try {
   check(end.phase === 'over', 'the bot plays a whole run with the real mouse');
   check(end.kills >= 20, 'the bot kills enemies in the browser');
   check(picks >= 2, 'the bot clicks upgrade cards');
-  check(wideFrames > 0 && wideFrames < frames, 'holding the mouse button swings the orbit wide');
+  check(wideFrames > 0 && wideFrames < frames, 'steering with the mouse whips the blades out (flail rework: no button any more)');
   check(await page.isVisible('#modal.on [data-act="start"]'), 'the end screen offers a new run');
   // narrow screen still lays out
   await page.setViewportSize({ width: 820, height: 900 });

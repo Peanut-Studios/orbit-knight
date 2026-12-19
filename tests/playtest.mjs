@@ -13,19 +13,38 @@ function check(ok, what) {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
   if (!ok) failures.push(what);
 }
-const run = (g, secs, input = {}) => { for (let i = 0; i < secs * 60 && !g.paused; i++) g.step(STEP, input); };
+// { wide: true } = the run ends with the flail at full swing (blades flung fast around the
+// knight, as a big swing would leave them). { wide: false } or {} = stand still.
+// The real whipping (zig-zag movement) is checked on its own in checkRules.
+const fling = (g) => {
+  for (const b of g.bobs) {
+    const dx = b.x - g.p.x; const dy = b.y - g.p.y; const l = Math.hypot(dx, dy) || 1;
+    b.vx = g.p.vx + (-dy / l) * RULES.fastSpeed * 1.25; b.vy = g.p.vy + (dx / l) * RULES.fastSpeed * 1.25;
+  }
+  g.placeBlades();
+  g.orbit.t = g.blades.reduce((m, b) => m + b.t, 0) / g.blades.length;
+  g.swingPeak = g.orbit.t;
+};
+const run = (g, secs, input = {}) => {
+  const inp = input.wide !== undefined ? {} : input;
+  for (let i = 0; i < secs * 60 && !g.paused; i++) g.step(STEP, inp);
+  if (input.wide === true) fling(g);
+};
+const zig = (g, secs) => { let best = 0; let far = 0; for (let i = 0; i < secs * 60; i++) { g.step(STEP, { kx: Math.floor(i / 24) % 2 ? 1 : -1, ky: 0 }); best = Math.max(best, g.orbit.t); far = Math.max(far, g.orbit.r); } g.peakR = far; return best; };
 const quiet = (seed = 1) => { const g = new Game(seed); g.spawn = () => {}; return g; };
 
 function checkRules() {
-  // the orbit swings wide while held and comes back when released
+  // (flail rework 2026-12-17: these three checks were rewritten for momentum, not dropped)
+  // zig-zagging whips the blades fast; standing still lets them settle into a slow guard
   const g = quiet();
-  run(g, 0.5, { wide: true });
-  check(Math.abs(g.orbit.r - RULES.rWide) < 0.01 && g.orbit.t === 1, 'holding swings the orbit wide');
-  const a0 = g.orbit.angle; g.step(STEP, { wide: true }); const wideSpin = g.orbit.angle - a0;
-  run(g, 0.5, {});
-  check(Math.abs(g.orbit.r - RULES.rTight) < 0.01, 'releasing pulls the orbit tight');
-  const a1 = g.orbit.angle; g.step(STEP, {}); const tightSpin = g.orbit.angle - a1;
-  check(tightSpin > wideSpin * 1.5, 'a tight orbit spins faster');
+  const peak = zig(g, 2);
+  check(peak > 0.7 && g.blades.every((b, i) => Math.abs(Math.hypot(b.x - g.p.x, b.y - g.p.y) - g.bobs[i].len) < 0.01) && g.peakR > RULES.rTight + 15, `whipping the knight around swings the blades fast and flings them out (peak t=${peak.toFixed(2)}, reach ${g.peakR.toFixed(0)})`);
+  run(g, 3, {});
+  check(g.orbit.t < 0.1 && g.orbit.r < RULES.rTight + 3, `standing still, the blades reel in to a slow, tight guard (t=${g.orbit.t.toFixed(2)})`);
+  const a1 = g.blades[0].a; run(g, 0.25, {}); const da = Math.abs(g.blades[0].a - a1);
+  check(da > 0.4, 'standing still, the blades keep circling the knight');
+  const ln = quiet(9); run(ln, 1, { kx: 1, ky: 0 });
+  check(ln.p.vx > 60 && ln.p.vx < RULES.speed * 1.01, 'the knight builds up speed with momentum');
   check(g.blades.length === RULES.blades, `the knight starts with ${RULES.blades} blades`);
 
   // wide hits harder, tight knocks back harder
@@ -248,9 +267,10 @@ function checkContent() {
   const bo = quiet(33); own(bo, 'boomer');
   const bt = bo.addEnemy('brute', bo.p.x + 80, bo.p.y); bt.spd = 0; bt.hp = bt.maxHp = 9999;
   run(bo, 0.5, { wide: true });
-  bo.events = []; bo.step(STEP, {});
-  check(bo.hazards.some((h) => h.kind === 'boomer') && has(bo, 'boomer'), 'Boomerang: releasing a full swing throws a blade');
-  run(bo, 1.2, {});
+  let thrown = false; // a big swing dies down: the boomerang flies
+  for (let i = 0; i < 240 && !thrown; i++) { bo.step(STEP, {}); thrown = has(bo, 'boomer'); }
+  check(thrown && bo.hazards.some((h) => h.kind === 'boomer'), 'Boomerang: the end of a big swing throws a blade');
+  run(bo, 1.6, {});
   check(bt.hp < 9999, 'the boomerang hits a far enemy');
   check(!bo.hazards.some((h) => h.kind === 'boomer'), 'the boomerang comes back');
   const bq = quiet(33); own(bq, 'boomer');
@@ -289,7 +309,7 @@ function checkContent() {
   check(has(cr, 'crit') && Math.abs(chp - c1.e.hp - normal * 2.5) < 0.01, 'Apex Strike: a full swing can crit for 2.5x');
 
   const em = quiet(38); own(em, 'ember');
-  run(em, 0.6, { wide: true });
+  run(em, 0.6, { wide: true }); run(em, 0.2, {});
   const fire = em.hazards.find((h) => h.kind === 'fire');
   check(!!fire, 'Ember Trail: wide blades leave fire');
   const fe = em.addEnemy('brute', fire.x, fire.y); fe.spd = 0; const fhp = fe.hp;
@@ -341,9 +361,10 @@ function checkContent() {
   }
   const sw = quiet(47); own(sw, 'blade', 5); own(sw, 'spin', 4); sw.stats.blades = 7;
   sw.choices = ['sunwheel']; sw.pending = 1; sw.choose('sunwheel');
-  run(sw, 0.5, { wide: true });
-  const sa = sw.orbit.angle; sw.step(STEP, { wide: true });
-  check(sw.stats.blades === 9 && Math.abs((sw.orbit.angle - sa) - RULES.spinTight * STEP) < 1e-6, 'Sunwheel: +2 blades and full spin while wide');
+  // (flail rework: Sunwheel now makes the idle circling faster instead of keeping the wide spin)
+  const plainSw = quiet(47); run(plainSw, 2, {}); run(sw, 2, {});
+  const idleSpeed = (g) => g.blades.reduce((m, b) => m + Math.hypot(b.vx, b.vy), 0) / g.blades.length;
+  check(sw.stats.blades === 9 && sw.blades.length === 9 && idleSpeed(sw) > idleSpeed(plainSw) * 1.4, 'Sunwheel: +2 blades and they circle much faster');
   const tm = quiet(48); own(tm, 'boomer', 2); own(tm, 'chain', 3); own(tm, 'twinmoon');
   tm.addEnemy('brute', tm.p.x + 100, tm.p.y); tm.release();
   check(tm.hazards.filter((h) => h.kind === 'boomer').length === 2, 'Twin Moons: two boomerangs at once');

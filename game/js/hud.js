@@ -98,15 +98,21 @@ function renderOrbit(g) {
     seen.blades = n;
   }
   const kids = grp.children;
+  // the dial mirrors the real flail: each blade at its own angle and tether length
+  const span = Math.max(1, g.stats.rWide - RULES.rTight);
   for (let i = 0; i < kids.length; i++) {
-    const a = ((o.angle + (i * TAU) / n) * 180) / Math.PI;
-    kids[i].setAttribute('transform', `rotate(${a.toFixed(1)}) translate(${r.toFixed(2)} 0) rotate(90)`);
+    const b = g.blades[i]; if (!b) continue;
+    const d = Math.hypot(b.x - g.p.x, b.y - g.p.y);
+    const br = 14 + 18 * Math.max(0, Math.min(1, (d - RULES.rTight) / span));
+    const a = (b.a * 180) / Math.PI;
+    kids[i].setAttribute('transform', `rotate(${a.toFixed(1)}) translate(${br.toFixed(2)} 0) rotate(90)`);
   }
+  void TAU;
   const ov = $('ovOrbit');
   ov.classList.toggle('wide', t > 0.5);
   ov.style.setProperty('--t', t.toFixed(3));
-  $('orbitState').textContent = t > 0.95 ? 'WIDE' : t < 0.05 ? 'TIGHT' : 'SWING';
-  $('holdhint').textContent = t > 0.5 ? 'LET GO TO PULL TIGHT' : 'HOLD TO SWING WIDE';
+  $('orbitState').textContent = t > 0.75 ? 'WHIP' : t < 0.12 ? 'GUARD' : 'SWING';
+  $('holdhint').textContent = t > 0.5 ? 'STOP TO REEL IN A GUARD' : 'TURN HARD TO WHIP';
   $('holdhint').classList.toggle('dim', g.elapsed > 40);
   const s = g.stats;
   $('stDmg').textContent = `${Math.round(RULES.dmg * (s.dmgMul || 1) * (1 + RULES.wideDmg * t))}`;

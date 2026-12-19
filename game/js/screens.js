@@ -24,7 +24,6 @@ const DIAG_WIDE = `<svg class="diag wide" viewBox="-50 -50 100 100" fill="none">
   ${[60, 200, 320].map((a, i) => `<path class="dg-foe" style="--a:${a}deg;animation-delay:${i * 0.5}s" d="M0-4L4 0 0 4-4 0z"/>`).join('')}
   <g class="dg-spin slow"><circle r="36" class="dg-ring"/>${blades(3, 36, 'dg-blade')}</g>
   <path d="M7 0L-5-6l2 6-2 6z" class="dg-knight"/></svg>`;
-const MOUSE = (held) => `<svg class="mouse ${held ? 'held' : ''}" viewBox="0 0 20 28" fill="none"><rect x="1.5" y="1.5" width="17" height="25" rx="8.5"/><path d="M10 1.5v9M1.5 10.5h17"/><path class="btn-l" d="M10 2v8.5H2V10a8 8 0 0 1 8-8z"/></svg>`;
 
 export function settingsHtml() {
   const range = (key, label) => `<label class="set"><span>${label}</span><input type="range" min="0" max="100" step="5" data-set="${key}" value="${Math.round(settings[key] * 100)}" style="--v:${Math.round(settings[key] * 100)}%"><b data-val="${key}">${Math.round(settings[key] * 100)}</b></label>`;
@@ -40,7 +39,7 @@ function recordsHtml() {
 export function titleModal() {
   modal(`<div class="title-l">
       <div class="logo">${HERO}<div><div class="tag">A NEON ORBIT ROGUELITE</div><h1 class="logo-t" data-t="ORBIT KNIGHT"><span>ORBIT</span><span>KNIGHT</span></h1></div></div>
-      <p class="pitch">Blades of light circle you. Survive the neon swarm for 2:30, then break <em>the Prism</em>.</p>
+      <p class="pitch">Blades of light swing on tethers around you. Move to whip them. Survive the neon swarm for 2:30, then break <em>the Prism</em>.</p>
       <button class="btn hot fight" data-act="start">PLAY</button>
       <div class="press">or press <kbd>SPACE</kbd></div>
       ${recordsHtml()}
@@ -49,12 +48,12 @@ export function titleModal() {
     <div class="title-r">
       <div class="sec-h">HOW TO PLAY</div>
       <div class="diags">
-        <figure>${DIAG_TIGHT}<figcaption>${MOUSE(false)}<div><b class="c">LET GO · TIGHT</b><span>Fast spin, heavy knockback. Blades <em>eat enemy shots</em>.</span></div></figcaption></figure>
-        <figure>${DIAG_WIDE}<figcaption>${MOUSE(true)}<div><b class="m">HOLD · WIDE</b><span>Long reach, slower spin, <em>triple damage</em>.</span></div></figcaption></figure>
+        <figure>${DIAG_TIGHT}<figcaption><div><b class="c">STAND · GUARD</b><span>Slow blades reel in close: heavy knockback, they <em>eat enemy shots</em>.</span></div></figcaption></figure>
+        <figure>${DIAG_WIDE}<figcaption><div><b class="m">MOVE · WHIP</b><span>Blades hang on tethers. <em>Sharp turns</em> fling them out for <em>3.5x damage</em>.</span></div></figcaption></figure>
       </div>
       <ul class="keys">
         <li><kbd>MOUSE</kbd> or <kbd>WASD</kbd><span>move the knight</span></li>
-        <li><kbd>HOLD CLICK</kbd> or <kbd>SPACE</kbd><span>swing wide</span></li>
+        <li><kbd>ZIG-ZAG</kbd><span>whip the blades</span></li>
         <li><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><span>pick upgrades</span></li>
         <li><kbd>ESC</kbd><span>pause</span></li>
       </ul>
