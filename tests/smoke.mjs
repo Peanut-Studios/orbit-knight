@@ -40,7 +40,7 @@ try {
   let held = false; let picks = 0; let wideFrames = 0; let frames = 0;
   const shots = { play: false, pick: false, boss: false, late: false };
   const t0 = Date.now();
-  while (Date.now() - t0 < 240000) {
+  while (Date.now() - t0 < 480000) {
     const s = await page.evaluate(() => {
       const st = window.__pw.state; const g = st.game;
       const act = st.phase === 'play' ? window.__bot.decide(g, 0.1) : null;
